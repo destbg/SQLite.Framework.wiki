@@ -75,7 +75,7 @@ var book = await books.FirstAsync(b => b.Id == 1);
 await books.RemoveAsync(book);
 ```
 
-The model must have a `[Key]` property, Remove matches the row by that key. To remove rows in tables without a `[Key]` property, see [Bulk Operations](Bulk-Operations).
+The model must have a `[Key]` property, Remove matches the row by that key. To remove rows in tables without a `[Key]` property, see [Bulk Operations](Bulk%20Operations).
 
 ## Remove Many
 
