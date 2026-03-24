@@ -1,5 +1,3 @@
-# CRUD Operations
-
 Get a table reference with `db.Table<T>()`. All operations return the number of rows affected.
 
 ```csharp
