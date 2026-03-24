@@ -2,7 +2,7 @@
 
 Install the NuGet package:
 
-```
+```bash
 dotnet add package SQLite.Framework
 ```
 
