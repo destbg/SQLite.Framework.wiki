@@ -1,5 +1,3 @@
-# Defining Models
-
 A model is a plain C# class. Each public property maps to a column. The attributes come from `System.ComponentModel.DataAnnotations`, `System.ComponentModel.DataAnnotations.Schema`, and `SQLite.Framework.Attributes`.
 
 ## Primary Key
