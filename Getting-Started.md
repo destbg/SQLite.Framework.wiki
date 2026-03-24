@@ -128,4 +128,4 @@ public class Book
 }
 ```
 
-See [Defining Models](Defining-Models) for the full list of attributes and options.
+See [Defining Models](Defining%20Models) for the full list of attributes and options.
