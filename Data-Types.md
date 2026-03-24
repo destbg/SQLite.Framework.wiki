@@ -1,5 +1,3 @@
-# Data Types
-
 The following .NET types are supported. Each one maps to a SQLite storage class automatically.
 
 | .NET Type | SQLite Storage | Notes |
