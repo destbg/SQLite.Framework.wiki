@@ -1,4 +1,4 @@
-# SQLite.Framework
+## SQLite.Framework
 
 A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET. It gives you LINQ queries, async support, and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
 
@@ -23,18 +23,18 @@ var affordable = await books.Where(b => b.Price < 30).ToListAsync();
 - Transactions using SQLite savepoints
 - Raw SQL via `FromSql`
 - AOT compatible, works great in .NET MAUI apps
-- Supports .NET 8 and above
+- Supports .NET 8, 9, and 10
 
 ## Pages
 
-- [Getting Started](Getting-Started)
-- [Defining Models](Defining-Models)
-- [CRUD Operations](CRUD-Operations)
+- [Getting Started](Getting Started)
+- [Defining Models](Defining Models)
+- [CRUD Operations](CRUD Operations)
 - [Querying](Querying)
 - [Joins](Joins)
-- [Grouping and Aggregates](Grouping-and-Aggregates)
-- [Bulk Operations](Bulk-Operations)
+- [Grouping and Aggregates](Grouping and Aggregates)
+- [Bulk Operations](Bulk Operations)
 - [Transactions](Transactions)
-- [Raw SQL](Raw-SQL)
-- [Data Types](Data-Types)
+- [Raw SQL](Raw SQL)
+- [Data Types](Data Types)
 - [Performance](Performance)
