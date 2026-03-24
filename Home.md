@@ -27,7 +27,7 @@ var affordable = await books.Where(b => b.Price < 30).ToListAsync();
 
 ## Pages
 
-- [Getting Started](Getting Started)
+- [Getting Started](Getting\ Started)
 - [Defining Models](Defining Models)
 - [CRUD Operations](CRUD Operations)
 - [Querying](Querying)
