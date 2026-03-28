@@ -1,3 +1,5 @@
+# Transactions
+
 Transactions let you group multiple operations so they either all succeed or all get rolled back. Under the hood, SQLite.Framework uses SQLite savepoints, which means transactions can be nested.
 
 ## Basic Usage

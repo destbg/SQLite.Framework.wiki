@@ -1,3 +1,5 @@
+# Expressions
+
 LINQ expressions inside `Where`, `Select`, and other methods are translated directly to SQL. This page covers what is supported beyond basic comparisons.
 
 ## Arithmetic

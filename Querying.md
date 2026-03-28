@@ -1,3 +1,5 @@
+# Querying
+
 `db.Table<T>()` returns an `IQueryable<T>`. You can chain standard LINQ methods on it and call one of the terminal methods to run the query.
 
 ## Get All Records

@@ -1,3 +1,5 @@
+# Subqueries
+
 Any `IQueryable<T>` can be used inside a `Where` clause as a subquery. It runs as a single SQL query with no extra round-trips to the database.
 
 ## IN with a Subquery

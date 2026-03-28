@@ -1,3 +1,5 @@
+# Performance
+
 ## Benchmark: Bulk Insert
 
 Inserting 1000 rows with a transaction takes a fraction of the time compared to inserting them one by one without one. SQLite commits each write to disk by default, so individual inserts are slow.
@@ -95,4 +97,4 @@ The connection is lazy and opens once. Creating a new `SQLiteDatabase` for every
 
 **Use WITHOUT ROWID for lookup tables**
 
-If a table is mostly looked up by primary key and rarely scanned in order, `[WithoutRowId]` can reduce the number of B-tree lookups. See [Defining Models](Defining Models) for usage.
+If a table is mostly looked up by primary key and rarely scanned in order, `[WithoutRowId]` can reduce the number of B-tree lookups. See [Defining Models](Defining%20Models) for usage.

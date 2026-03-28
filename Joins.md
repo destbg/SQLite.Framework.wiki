@@ -1,3 +1,5 @@
+# Joins
+
 Joins use LINQ query syntax. There are no navigation properties, so you write the join explicitly each time.
 
 ## Inner Join

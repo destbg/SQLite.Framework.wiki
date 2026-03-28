@@ -1,4 +1,4 @@
-## SQLite.Framework
+# SQLite.Framework
 
 A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET. It gives you LINQ queries, async support, and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
 
@@ -40,3 +40,4 @@ var affordable = await books.Where(b => b.Price < 30).ToListAsync();
 - [Raw SQL](Raw%20SQL)
 - [Data Types](Data%20Types)
 - [Performance](Performance)
+- [Migrating from sqlite-net-pcl](Migrating%20from%20sqlite-net-pcl)
