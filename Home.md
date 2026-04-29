@@ -3,11 +3,12 @@
 A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET. It gives you LINQ queries, async support, and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
 
 ```csharp
-using SQLiteDatabase db = new("library.db");
+SQLiteOptions options = new SQLiteOptionsBuilder("library.db").Build();
+using SQLiteDatabase db = new(options);
+
+await db.Schema.CreateTableAsync<Book>();
 
 var books = db.Table<Book>();
-await books.CreateTableAsync();
-
 await books.AddAsync(new Book { Title = "Clean Code", Price = 29.99m });
 
 var affordable = await books.Where(b => b.Price < 30).ToListAsync();
@@ -19,10 +20,12 @@ var affordable = await books.Where(b => b.Price < 30).ToListAsync();
 |---|---|
 | `SQLite.Framework` | Default. Uses the SQLite version that ships with the OS. Works on all major platforms. |
 | `SQLite.Framework.Bundled` | Ships its own SQLite binary. Use this when the OS-provided SQLite is too old or you need a specific version. |
-| `SQLite.Framework.Cipher` | Uses SQLCipher for encrypted databases. Set the `Key` property before the first operation to enable encryption. |
+| `SQLite.Framework.Cipher` | Uses SQLCipher for encrypted databases. Call `UseEncryptionKey` on the options builder to enable encryption. |
 | `SQLite.Framework.Base` | No SQLite provider included. Use this when you want to supply your own SQLitePCLRaw provider. You are responsible for calling `SQLitePCL.Batteries_V2.Init()` before creating a database. |
+| `SQLite.Framework.DependencyInjection` | `AddSQLiteDatabase` helpers for `Microsoft.Extensions.DependencyInjection`. Use it to register a `SQLiteDatabase` (or a subclass) into an `IServiceCollection`. |
+| `SQLite.Framework.SourceGenerator` | Build-time source generator that writes materializers for your entities and `Select` projections. Avoids reflection for every public type the generator can see. Recommended for Native AOT builds. |
 
-All packages expose the same API and assembly name, so you can swap between them without changing any code.
+All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose the same API and assembly name, so you can swap between them without changing any code. The other packages layer optional features on top.
 
 ## Features
 
@@ -33,7 +36,8 @@ All packages expose the same API and assembly name, so you can swap between them
 - Bulk delete and update with `ExecuteDelete` and `ExecuteUpdate`
 - Transactions using SQLite savepoints
 - Raw SQL via `FromSql`
-- AOT compatible, works great in .NET MAUI apps
+- Full-text search through SQLite's FTS5 module
+- AOT compatible, works great in .NET MAUI and Avalonia apps
 - Supports .NET 8, 9, and 10
 
 ## Pages
@@ -51,11 +55,19 @@ All packages expose the same API and assembly name, so you can swap between them
 - [Multi-threading](Multi-threading)
 - [Raw SQL](Raw%20SQL)
 - [Common Table Expressions](Common%20Table%20Expressions)
+- [Pragmas](Pragmas)
+- [Backup](Backup)
+- [Attached Databases](Attached%20Databases)
+- [Schema](Schema)
 - [Data Types](Data%20Types)
 - [Storage Options](Storage%20Options)
 - [Custom Converters](Custom%20Converters)
 - [JSON and JSONB](JSON%20and%20JSONB)
 - [Window Functions](Window%20Functions)
+- [Full Text Search](Full%20Text%20Search)
+- [SQLite Functions](SQLite%20Functions)
 - [Performance](Performance)
 - [Native AOT](Native%20AOT)
+- [Source Generator](Source%20Generator)
+- [Dependency Injection](Dependency%20Injection)
 - [Migrating from sqlite-net-pcl](Migrating%20from%20sqlite-net-pcl)
