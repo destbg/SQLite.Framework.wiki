@@ -23,25 +23,25 @@ If you do not need any of these, you can skip it. The runtime path still works.
 
 ## Performance
 
-The generated materializers skip the runtime expression-tree walk and use typed reader accessors that avoid the boxing that the reflection path goes through. The savings depend on the shape of the query.
+The generated materializers skip the runtime expression-tree walk and use typed reader accessors that avoid the boxing that the runtime path goes through. The savings depend on the shape of the query.
 
 **End-to-end query**: the source-generated path is up to **24% faster** and uses up to **37% less allocated memory** than the runtime path:
 
 | Path                 | Mean       | Allocated |
 |----------------------|------------|-----------|
-| Runtime (reflection) | 148.86 µs  | 55.55 KB  |
+| Runtime              | 148.86 µs  | 55.55 KB  |
 | Source generator     | 117.12 µs  | 35.08 KB  |
 
 **Materialization only** (with SQLite execution stubbed out): the source-generated path is up to **63% faster** than the runtime path. This is just the part of the query that the source generator actually changes.
 
 | Path                 | Mean       | Allocated |
 |----------------------|------------|-----------|
-| Runtime (reflection) | 18.86 µs   | 30.38 KB  |
+| Runtime              | 18.86 µs   | 30.38 KB  |
 | Source generator     | 6.96 µs    | 24.52 KB  |
 
 Rules of thumb for what to expect:
 
-- **Small list queries** see the biggest wins. The fixed cost of building a materializer at runtime, plus the per-row boxing the reflection path does, both fall away.
+- **Small list queries** see the biggest wins. The fixed cost of building a materializer at runtime, plus the per-row boxing the runtime path does, both fall away.
 - **Scalar queries** (a `Count`, `Sum`, `First` of a primitive) see little or no change. There is nothing to materialize.
 - **Heavy queries** with many joins, subqueries, or large result sets are dominated by the time SQLite spends executing the SQL. The fixed savings stay the same in absolute terms, so the percentage shrinks. Allocation savings are still visible.
 
@@ -175,7 +175,7 @@ What the generator can follow:
 What is out of scope:
 
 - Cross-assembly helpers. If `Repo<T>` lives in a referenced library, the generator only sees its compiled signature, not its body, and cannot tell that it calls `ExecuteQuery<T>`. Move the helper into the project that runs the generator, or pre-call `ExecuteQuery<ConcreteType>()` directly.
-- Helpers with no concrete callsite in the same project. The generator has nothing to substitute; the runtime path is used.
+- Helpers with no concrete callsite in the same project. The generator has nothing to substitute. The runtime path is used.
 - Reflection inside the helper body (`Activator.CreateInstance(typeof(TResult))` and similar). The generator only follows real `new TResult { ... }` syntax.
 
 ## Combining with AOT

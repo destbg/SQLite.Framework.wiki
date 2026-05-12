@@ -130,6 +130,34 @@ await db.Table<Book>().Where(b => b.InStock == false).ExecuteRemoveAsync();
 
 Uses SQLite's `DELETE FROM ... WHERE ...` syntax to delete rows matching the predicate without loading them into memory.
 
+## Returning the Written Row
+
+`Returning` wraps the table so the next `Add`, `Update`, or `Remove` emits a `RETURNING` clause and hands the written row back. Requires SQLite 3.35 or later.
+
+```csharp
+Book? added = await db.Table<Book>()
+    .Returning()
+    .AddAsync(new Book { Title = "Clean Code", AuthorId = 1, Price = 29.99m });
+
+int newId = await db.Table<Book>()
+    .Returning(b => b.Id)
+    .AddAsync(new Book { Title = "Refactoring", AuthorId = 1, Price = 40m });
+
+Book? updated = await db.Table<Book>()
+    .Returning()
+    .UpdateAsync(book);
+
+string? removedTitle = await db.Table<Book>()
+    .Returning(b => b.Title)
+    .RemoveAsync(book);
+```
+
+`Add`, `Update`, and `Remove` return `TResult?`. The result is `default` when no row matched or when an `OnAdd` / `OnUpdate` / `OnRemove` hook returned `false`.
+
+`AddRange`, `UpdateRange`, and `RemoveRange` return `List<TResult>` with one entry per affected row. They run in a transaction by default. Each has an `Async` counterpart.
+
+See [Returning the Affected Rows](Bulk%20Operations#returning-the-affected-rows) for bulk `RETURNING` against a `Where`-filtered source.
+
 ## Clear All Rows
 
 ```csharp
