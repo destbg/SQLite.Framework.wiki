@@ -31,6 +31,41 @@ The full set of built-in accessors:
 | `RecursiveTriggers` | `recursive_triggers` | True or false. |
 | `TempStore` | `temp_store` | `0` default, `1` file, `2` memory. |
 | `SecureDelete` | `secure_delete` | True or false. |
+| `BusyTimeout` | `busy_timeout` | Milliseconds the busy handler waits before returning `SQLITE_BUSY`. |
+| `MmapSize` | `mmap_size` | Bytes SQLite will memory-map. `0` disables. |
+| `AutoVacuum` | `auto_vacuum` | `SQLiteAutoVacuumMode` enum: `None`, `Full`, `Incremental`. Only takes effect before the first write. |
+| `IncrementalVacuum(pages)` | `incremental_vacuum` | Reclaims free pages. Pass `null` for all, or a count. |
+| `WalAutoCheckpoint` | `wal_autocheckpoint` | Pages-in-WAL threshold for auto checkpoint. |
+| `WalCheckpoint(mode)` | `wal_checkpoint` | Runs a checkpoint with the given `SQLiteWalCheckpointMode`. Returns `true` when fully checkpointed. |
+| `IntegrityCheck()` | `integrity_check` | Returns a list. `["ok"]` on a healthy database. |
+| `QuickCheck()` | `quick_check` | Faster but less thorough than `IntegrityCheck`. |
+| `Optimize()` | `optimize` | Runs planner maintenance. Safe to call at app shutdown. |
+| `DeferForeignKeys` | `defer_foreign_keys` | Defers foreign key checks to commit. Resets at commit/rollback. |
+| `Encoding` | `encoding` | `SQLiteEncoding` enum: `Utf8`, `Utf16`, `Utf16le`, `Utf16be`. |
+| `LockingMode` | `locking_mode` | `SQLiteLockingMode` enum: `Normal`, `Exclusive`. |
+| `ApplicationId` | `application_id` | 32-bit magic number stored in the file header. |
+| `DataVersion` | `data_version` | Read-only. Increases when another connection modifies the database. |
+| `SchemaVersion` | `schema_version` | Read-only. Increases when the schema changes. |
+
+Each accessor also has an async wrapper, for example `GetBusyTimeoutAsync` and `SetBusyTimeoutAsync`, or `IntegrityCheckAsync`, in `AsyncPragmaExtensions`.
+
+## SQLCipher pragmas
+
+On the `SQLite.Framework.Cipher` package the same accessor adds the `cipher_*` family. These are only visible when the `SQLITECIPHER` compile symbol is defined (the Cipher package sets it):
+
+| Property or method | Pragma | Notes |
+|---|---|---|
+| `CipherVersion` | `cipher_version` | Read-only SQLCipher build string. |
+| `CipherProvider` | `cipher_provider` | Read-only crypto provider name. |
+| `CipherProviderVersion` | `cipher_provider_version` | Read-only provider version. |
+| `CipherCompatibility` | `cipher_compatibility` | Compatibility version 1-4. Set before opening. |
+| `CipherPageSize` | `cipher_page_size` | Page size for the encrypted file. Set before opening. |
+| `CipherUseHmac` | `cipher_use_hmac` | Enables HMAC per page. Set before opening. |
+| `CipherKdfIter` | `cipher_kdf_iter` | PBKDF2 iterations. Set before opening. |
+| `CipherMemorySecurity` | `cipher_memory_security` | Zero internal buffers after use. |
+| `Rekey(newKey)` | `rekey` | Re-encrypts the database with a new passphrase. The connection must already be authenticated. |
+
+The cipher set-only properties (compatibility, page size, HMAC, KDF iterations, memory security) only take effect when applied before the encryption key is set on the connection. The setters do not throw if you apply them later, but the new value will not be used until the next key operation.
 
 ## System tables
 

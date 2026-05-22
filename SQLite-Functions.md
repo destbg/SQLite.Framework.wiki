@@ -19,8 +19,13 @@ The class also holds the FTS5 helpers (`Match`, `Rank`, `Snippet`, `Highlight`).
 | `In(value, v0, v1, ...)` | `value IN (v0, v1, ...)` |
 | `Coalesce(v0, v1, ...)` | `coalesce(v0, v1, ...)` |
 | `Nullif(a, b)` | `nullif(a, b)` |
+| `Iif(condition, whenTrue, whenFalse)` | `iif(condition, whenTrue, whenFalse)` |
 | `Typeof(x)` | `typeof(x)` |
 | `Hex(bytes)` | `hex(bytes)` |
+| `Unhex(value)` / `Unhex(value, ignoreChars)` | `unhex(...)` (SQLite 3.41+) |
+| `Format(format, args)` | `format(format, ...)` (SQLite 3.38+) |
+| `Unicode(value)` | `unicode(value)` |
+| `Char(c0, c1, ...)` | `char(c0, c1, ...)` |
 | `Quote(x)` | `quote(x)` |
 | `Zeroblob(n)` | `zeroblob(n)` |
 | `Instr(haystack, needle)` | `instr(haystack, needle)` |
@@ -179,6 +184,33 @@ string version = db.Table<Book>().Select(b => SQLiteFunctions.SqliteVersion()).F
 ```csharp
 long sinceLastWrite = db.Table<Book>().Select(b => SQLiteFunctions.Changes()).First();
 long sinceConnectionOpen = db.Table<Book>().Select(b => SQLiteFunctions.TotalChanges()).First();
+```
+
+## Date and time functions
+
+`SQLiteDateFunctions` exposes SQLite's date and time SQL functions directly. Each accepts a time value plus any number of modifier strings like `"+7 days"`, `"start of month"`, `"unixepoch"`, or `"utc"`. Time values can be ISO 8601 strings, the literal `"now"`, Julian day numbers, or column references.
+
+| Method | What it maps to |
+|---|---|
+| `Date()` | `date()` |
+| `Date(when, modifiers)` | `date(when, modifiers)` |
+| `Time()` | `time()` |
+| `Time(when, modifiers)` | `time(when, modifiers)` |
+| `Datetime()` | `datetime()` |
+| `Datetime(when, modifiers)` | `datetime(when, modifiers)` |
+| `JulianDay()` | `julianday()` |
+| `JulianDay(when, modifiers)` | `julianday(when, modifiers)` |
+| `Strftime(format, when, modifiers)` | `strftime(format, when, modifiers)` |
+| `Timediff(when1, when2)` | `timediff(when1, when2)` (SQLite 3.43+, not available in SQLCipher) |
+
+```csharp
+string thisMonth = db.Table<Book>()
+    .Select(b => SQLiteDateFunctions.Strftime("%Y-%m", b.CreatedAt))
+    .First();
+
+string nextWeek = db.Table<Book>()
+    .Select(b => SQLiteDateFunctions.Date(b.CreatedAt, "+7 days"))
+    .First();
 ```
 
 ## Calling outside a query

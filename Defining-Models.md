@@ -58,6 +58,24 @@ public required string Title { get; set; }
 
 Nullable reference types (`string?`, `int?`) map to nullable columns automatically.
 
+## Default Values
+
+Use `[DefaultValue]` to give a column a `DEFAULT` clause.
+
+```csharp
+using System.ComponentModel;
+
+[DefaultValue(0)]
+public int Rating { get; set; }
+
+[DefaultValue("Unknown")]
+public string Genre { get; set; }
+```
+
+For columns marked this way, `Add` and `AddRange` also omit the column from the INSERT when its CLR value equals `default(T)`, so SQLite applies the default. Use `int?` / `string?` if you need to insert `0` or `""` explicitly.
+
+Only literal values are supported in the attribute. For `CURRENT_TIMESTAMP` and translated SQL expressions, see [Schema](Schema).
+
 ## Excluding Properties
 
 Use `[NotMapped]` to keep a property out of the database entirely.
@@ -115,6 +133,18 @@ public int AuthorId { get; set; }
 [Indexed("IX_Book_AuthorGenre", 1)]
 public string? Genre { get; set; }
 ```
+
+Each `[Indexed]` slot can also carry `Collation` and `Direction`:
+
+```csharp
+[Indexed("IX_Book_TitleDesc", 0, Direction = SQLiteIndexDirection.Descending)]
+public required string Title { get; set; }
+
+[Indexed("IX_Book_EmailLookup", 0, Collation = SQLiteCollation.NoCase)]
+public required string Email { get; set; }
+```
+
+`Direction` defaults to `SQLiteIndexDirection.Inherit`, which emits no clause. Set it to `Ascending` to emit `ASC`, or `Descending` to emit `DESC` and let the planner read the index forward for matching `ORDER BY x DESC` queries.
 
 ## Foreign Keys
 
@@ -188,6 +218,27 @@ public class BookTag
 ```
 
 See the [SQLite docs](https://sqlite.org/withoutrowid.html) for details on when this helps.
+
+## STRICT Tables
+
+Use `[StrictTable]` on the class to create a STRICT table. SQLite then enforces the declared column types on every insert and update. Without STRICT, SQLite stores values in whatever type was given. Requires SQLite 3.37.0 or newer.
+
+```csharp
+using SQLite.Framework.Attributes;
+
+[StrictTable]
+public class Book
+{
+    [Key]
+    public int Id { get; set; }
+
+    public required string Title { get; set; }
+}
+```
+
+`[StrictTable]` can be combined with `[WithoutRowId]`. The framework writes the two modifiers as `WITHOUT ROWID, STRICT`.
+
+See the [SQLite docs](https://sqlite.org/stricttables.html) for the list of accepted column types and the exact rules.
 
 ## Full Example
 

@@ -3,7 +3,9 @@
 A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET. It gives you LINQ queries, async support, and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
 
 ```csharp
-SQLiteOptions options = new SQLiteOptionsBuilder("library.db").Build();
+SQLiteOptions options = new SQLiteOptionsBuilder("library.db")
+    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_35)
+    .Build();
 using SQLiteDatabase db = new(options);
 
 await db.Schema.CreateTableAsync<Book>();
@@ -37,6 +39,7 @@ All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose t
 - Transactions using SQLite savepoints
 - Raw SQL via `FromSql`
 - Full-text search through SQLite's FTS5 module
+- Spatial queries through SQLite's R-Tree module
 - AOT compatible, works great in .NET MAUI and Avalonia apps
 - Supports .NET 8, 9, and 10
 
@@ -67,6 +70,7 @@ All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose t
 - [JSON and JSONB](JSON%20and%20JSONB)
 - [Window Functions](Window%20Functions)
 - [Full Text Search](Full%20Text%20Search)
+- [R-Tree](R-Tree)
 - [SQLite Functions](SQLite%20Functions)
 - [Performance](Performance)
 - [Logging](Logging)

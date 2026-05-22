@@ -51,10 +51,13 @@ db.Table<Book>().Schema
     .Computed(b => b.PriceWithTax, b => b.Price * 1.21m, stored: true)
     .Check(b => b.Price > 0, name: "CK_Price_Positive")
     .Check(b => b.Title.Length > 0)
+    .Default(b => b.Rating, 0)
+    .Default(b => b.Slug, () => SQLiteFunctions.SqliteVersion())
     .Index(b => b.Title)
     .Index(b => b.AuthorId, unique: true)
     .Index(b => b.CategoryId, filter: b => !b.Deleted)
     .Index(b => new { b.AuthorId, b.Genre }, name: "IX_AuthorGenre")
+    .Strict()
     .CreateTable();
 ```
 
@@ -62,9 +65,46 @@ db.Table<Book>().Schema
 
 `Check(predicate, name)` adds a table-level CHECK constraint. The predicate is translated to SQL the same way `Where` clauses are.
 
-`Index(column, name, unique, filter)` adds an index. Pass a single property for a single-column index, or an anonymous object (`b => new { b.A, b.B }`) for a composite index. When `filter` is set, the result is a partial index (a `WHERE` clause on the index itself). Composite indexes cannot have a partial filter.
+`Default(column, ...)` sets the column's `DEFAULT` clause. Two overloads:
 
-Constants in computed, CHECK, and partial-index expressions are inlined as SQL literals because CREATE TABLE / CREATE INDEX cannot bind parameters. Only simple types (numbers, strings, bool) are supported as constants. For exotic types, use raw SQL through `db.Execute`.
+* `Default(column, value)` writes a literal.
+* `Default(column, () => expression)` writes a translated SQL expression in parentheses.
+
+`DateTime` columns are stored as ticks by default, so SQLite's `CURRENT_TIMESTAMP`/`datetime('now')` is not a good default for them. Set the value in C# before insert, or change the column to a different storage mode through [Storage Options](Storage%20Options).
+
+For columns set this way, `Add` and `AddRange` omit the column from the INSERT when its CLR value equals `default(T)`. Same behavior as `[DefaultValue]` (see [Defining Models](Defining%20Models)).
+
+`Index(column, name, unique, filter, collation, collations, direction, directions)` adds an index. Pass a single property for a single-column index, an anonymous object (`b => new { b.A, b.B }`) for a composite index, or any expression for an expression index. When `filter` is set, the result is a partial index (a `WHERE` clause on the index itself). Composite indexes cannot have a partial filter.
+
+Use `collation` to apply one of the built-in collations (`NoCase`, `Rtrim`, `Binary`) to every column of the index. The default `SQLiteCollation.Inherit` emits no clause. For per-column collations on a composite index, pass `collations` as an array of the same length as the column list.
+
+```csharp
+.Index(b => b.Email, unique: true, collation: SQLiteCollation.NoCase)
+.Index(b => new { b.LastName, b.FirstName },
+    collations: [SQLiteCollation.NoCase, SQLiteCollation.NoCase])
+```
+
+Expression indexes accept any translatable expression, and a composite index can mix plain columns and expressions in the same slot list. The `name` argument is required when any slot is an expression because there is no stable default name for translated SQL. SQLite uses the indexed expression when a query contains the same expression in `WHERE`, `ORDER BY`, or a join.
+
+```csharp
+.Index(b => b.Title.ToLower(), name: "IX_Book_TitleLower")
+.Index(b => new { b.AuthorId, Lowered = b.Title.ToLower() },
+    name: "IX_Book_AuthorAndTitleLower")
+```
+
+Use `direction` to store every slot of the index in descending order, or pass `directions` as an array for per-slot control on a composite index. The default `SQLiteIndexDirection.Inherit` emits no clause, `Ascending` emits `ASC`, and `Descending` emits `DESC`. Sorting a slot in `DESC` lets the planner skip the extra sort step for matching `ORDER BY x DESC` queries. The `[Indexed]` attribute has a `Direction` property with the same effect.
+
+```csharp
+.Index(b => b.PublishedAt, name: "IX_Book_PublishedDesc",
+    direction: SQLiteIndexDirection.Descending)
+.Index(b => new { b.AuthorId, b.PublishedAt },
+    name: "IX_Book_AuthorAndPublishedMixed",
+    directions: [SQLiteIndexDirection.Ascending, SQLiteIndexDirection.Descending])
+```
+
+`Strict()` marks the table as a SQLite STRICT table. Same effect as the `[StrictTable]` attribute (see [Defining Models](Defining%20Models)). Requires SQLite 3.37.0 or newer.
+
+Constants in computed, CHECK, default, and partial-index expressions are inlined as SQL literals because CREATE TABLE / CREATE INDEX cannot bind parameters. Only simple types (numbers, strings, bool) are supported as constants. For exotic types, use raw SQL through `db.Execute`.
 
 ## Existence checks
 
@@ -113,6 +153,14 @@ db.Schema.AddColumn<Book>(b => b.Genre, defaultValue: "Unknown");
 ```
 
 SQLite does not let you use parameters inside DDL statements like `ALTER TABLE`. The framework writes `defaultValue` straight into the SQL text. Only numbers, `bool`, and `string` are accepted. Single quotes inside strings are doubled, so a value with quotes in it cannot escape from the string and run other SQL.
+
+A second overload takes a translated SQL expression:
+
+```csharp
+db.Schema.AddColumn<Book>(b => b.Rating, () => 7 * 6);
+```
+
+Requires SQLite 3.31.0 or newer. SQLite also rejects non-constant defaults on `ADD COLUMN` when the table already has rows. Use them only on empty tables.
 
 `RenameColumn`, `DropColumn`, and `RenameTable` take SQLite column or table names directly.
 
