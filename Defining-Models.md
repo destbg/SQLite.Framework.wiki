@@ -1,6 +1,6 @@
 # Defining Models
 
-A model is a plain C# class. Each public property maps to a column. The attributes come from `System.ComponentModel.DataAnnotations`, `System.ComponentModel.DataAnnotations.Schema`, and `SQLite.Framework.Attributes`.
+A model is a plain C# class. Each public property maps to a column. The attributes come from `System.ComponentModel.DataAnnotations`, `System.ComponentModel.DataAnnotations.Schema` and `SQLite.Framework.Attributes`.
 
 ## Primary Key
 
@@ -20,7 +20,7 @@ public class Book
 }
 ```
 
-Without `[AutoIncrement]`, you are responsible for setting the key to an unique value before inserting.
+Without `[AutoIncrement]`, you are responsible for setting the key to a unique value before inserting.
 
 ## Custom Table Name
 
@@ -74,7 +74,7 @@ public string Genre { get; set; }
 
 For columns marked this way, `Add` and `AddRange` also omit the column from the INSERT when its CLR value equals `default(T)`, so SQLite applies the default. Use `int?` / `string?` if you need to insert `0` or `""` explicitly.
 
-Only literal values are supported in the attribute. For `CURRENT_TIMESTAMP` and translated SQL expressions, see [Schema](Schema).
+Literal values are supported in the attribute, including `enum` members. For `CURRENT_TIMESTAMP` and translated SQL expressions, see [Schema](Schema).
 
 ## Excluding Properties
 
@@ -122,7 +122,7 @@ public int AuthorId { get; set; }
 public string? Genre { get; set; }
 ```
 
-This produces one index: `CREATE INDEX "IX_Book_AuthorGenre" ON "Books" (AuthorId, Genre)`.
+This produces one index. `CREATE INDEX "IX_Book_AuthorGenre" ON "Books" (AuthorId, Genre)`.
 
 Set `IsUnique = true` on any of the attributes to make the composite index unique:
 
@@ -144,7 +144,7 @@ public required string Title { get; set; }
 public required string Email { get; set; }
 ```
 
-`Direction` defaults to `SQLiteIndexDirection.Inherit`, which emits no clause. Set it to `Ascending` to emit `ASC`, or `Descending` to emit `DESC` and let the planner read the index forward for matching `ORDER BY x DESC` queries.
+`Direction` defaults to `SQLiteIndexDirection.Inherit`, which emits no clause. Set it to `Ascending` to emit `ASC` or `Descending` to emit `DESC` and let the planner read the index forward for matching `ORDER BY x DESC` queries.
 
 ## Foreign Keys
 
@@ -162,7 +162,7 @@ public class Book
 }
 ```
 
-Set `OnDelete`, `OnUpdate`, or `Deferred` for richer behavior. `SetNull` requires the column to be nullable. The framework checks this at model load.
+Set `OnDelete`, `OnUpdate` or `Deferred` for richer behavior. `SetNull` requires the column to be nullable. The framework checks this at model load.
 
 ```csharp
 [ReferencesTable(typeof(Author), OnDelete = SQLiteForeignKeyAction.Cascade)]
@@ -179,28 +179,29 @@ Pass a column name to target a non-primary-key column.
 public string CountryCode { get; set; }
 ```
 
-The framework also reads `[System.ComponentModel.DataAnnotations.Schema.ForeignKey("Author")]`. It takes `Name` as the target class name and infers the primary key with `NoAction` defaults. Prefer `[ReferencesTable]` when you need an action other than `NoAction`, deferred enforcement, or refactor-safe `typeof` targeting. The two attributes cannot be combined on the same property.
+The framework also reads `[System.ComponentModel.DataAnnotations.Schema.ForeignKey("Author")]`. It takes `Name` as the target class name and infers the primary key with `NoAction` defaults. `[ReferencesTable]` also supports actions other than `NoAction`, deferred enforcement and refactor-safe `typeof` targeting. The two attributes cannot be combined on the same property.
 
-For composite keys use the fluent builder.
-
-```csharp
-db.Schema.Table<OrderLine>()
-    .ForeignKey<Order>(
-        l => new { l.OrderId, l.OrderVersion },
-        o => new { o.Id, o.Version },
-        onDelete: SQLiteForeignKeyAction.Cascade)
-    .CreateTable();
-```
-
-The single-column overload also lives on the builder for runtime decisions.
+For composite keys, declare the foreign key in `OnModelCreating`.
 
 ```csharp
-db.Schema.Table<Book>()
-    .ForeignKey<Author>(b => b.AuthorId, onDelete: SQLiteForeignKeyAction.Cascade)
-    .CreateTable();
+protected override void OnModelCreating(SQLiteModelBuilder builder)
+{
+    builder.Entity<OrderLine>()
+        .ForeignKey<Order>(
+            l => new { l.OrderId, l.OrderVersion },
+            o => new { o.Id, o.Version },
+            onDelete: SQLiteForeignKeyAction.Cascade);
+}
 ```
 
-Enforcement is on by default. The framework runs `PRAGMA foreign_keys = ON` on every connection open. Pass `UseForeignKeys(false)` to the builder to opt out, or flip it at runtime with `db.Pragmas.ForeignKeys = false`.
+The single-column overload is available there too.
+
+```csharp
+builder.Entity<Book>()
+    .ForeignKey<Author>(b => b.AuthorId, onDelete: SQLiteForeignKeyAction.Cascade);
+```
+
+Enforcement is on by default. The framework runs `PRAGMA foreign_keys = ON` on every connection open. Pass `UseForeignKeys(false)` to the builder to opt out or flip it at runtime with `db.Pragmas.ForeignKeys = false`.
 
 ## WITHOUT ROWID
 

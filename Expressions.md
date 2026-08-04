@@ -1,6 +1,6 @@
 # Expressions
 
-LINQ expressions inside `Where`, `Select`, and other methods are translated directly to SQL. The framework stays close to the shape of the LINQ query and does not wrap the result in an extra subquery just to make a method work. When a method does not have a clean SQL equivalent, you get a clear `NotSupportedException` rather than a hidden rewrite. When SQLite has no built-in for a method but the same shape can be expressed inline (often as a `CASE WHEN ...` block), the framework uses that. This page covers what is supported beyond basic comparisons.
+LINQ expressions inside `Where`, `Select` and other methods are translated directly to SQL. The framework stays close to the shape of the LINQ query and does not rewrite the query just to make a method work.
 
 ## Arithmetic
 
@@ -20,16 +20,21 @@ var evens = await db.Table<Book>()
     .ToListAsync();
 ```
 
-Supported operators: `+`, `-`, `*`, `/`, `%`.
+Supported operators are `+`, `-`, `*`, `/` and `%`.
+
+A few arithmetic and comparison cases have SQLite-specific behavior, such as division by zero, floating-point domain errors and order comparisons on a nullable column. See [Limitations](Limitations).
 
 ## Math Functions
 
 | C# | SQL |
 |---|---|
 | `Math.Abs(x)` | `ABS(x)` |
-| `Math.Round(x)` | `ROUND(x)` |
-| `Math.Round(x, digits)` | `ROUND(x, digits)` |
+| `Math.Round(x)` | round half to even (banker's), the .NET default, via a `CASE` over `ROUND` |
+| `Math.Round(x, digits)` | round half to even (banker's), the .NET default, via a `CASE` over `ROUND` |
+| `Math.Round(x, MidpointRounding.AwayFromZero)` | `ROUND(x)` |
+| `Math.Round(x, MidpointRounding.ToEven)` | round half to even (banker's), via a `CASE` over `ROUND` |
 | `Math.Round(x, digits, MidpointRounding.AwayFromZero)` | `ROUND(x, digits)` |
+| `Math.Round(x, digits, MidpointRounding.ToEven)` | round half to even (banker's), via a `CASE` over `ROUND` |
 | `Math.Floor(x)` | `FLOOR(x)` |
 | `Math.Ceiling(x)` | `CEIL(x)` |
 | `Math.Truncate(x)` | `TRUNC(x)` |
@@ -37,14 +42,14 @@ Supported operators: `+`, `-`, `*`, `/`, `%`.
 | `Math.Sqrt(x)` | `SQRT(x)` |
 | `Math.Cbrt(x)` | `CASE WHEN x >= 0 THEN POWER(x, 1.0/3.0) ELSE -POWER(-x, 1.0/3.0) END` |
 | `Math.Exp(x)` | `EXP(x)` |
-| `Math.Log(x)` | `LOG(x)` |
-| `Math.Log(x, base)` | `LOG(x) / LOG(base)` |
+| `Math.Log(x)` | `LN(x)` |
+| `Math.Log(x, base)` | `LOG(base, x)` |
 | `Math.Log10(x)` | `LOG10(x)` |
 | `Math.Log2(x)` | `LOG2(x)` |
 | `Math.Sign(x)` | `CASE WHEN x > 0 THEN 1 WHEN x < 0 THEN -1 ELSE 0 END` |
-| `Math.Max(x, y)` | `CASE WHEN x > y THEN x ELSE y END` |
-| `Math.Min(x, y)` | `CASE WHEN x < y THEN x ELSE y END` |
-| `Math.Clamp(x, min, max)` | `CASE WHEN x < min THEN min WHEN x > max THEN max ELSE x END` |
+| `Math.Max(x, y)` | `MAX(x, y)` |
+| `Math.Min(x, y)` | `MIN(x, y)` |
+| `Math.Clamp(x, min, max)` | `MAX(min, MIN(x, max))` |
 | `Math.Sin(x)` | `SIN(x)` |
 | `Math.Cos(x)` | `COS(x)` |
 | `Math.Tan(x)` | `TAN(x)` |
@@ -76,34 +81,43 @@ var rounded = await db.Table<Book>()
 | `s.Length` | `LENGTH(s)` |
 | `s.ToUpper()` / `s.ToUpperInvariant()` | `UPPER(s)` |
 | `s.ToLower()` / `s.ToLowerInvariant()` | `LOWER(s)` |
-| `s.Trim()` | `TRIM(s)` |
-| `s.TrimStart()` | `LTRIM(s)` |
-| `s.TrimEnd()` | `RTRIM(s)` |
+| `s.Trim()` | `TRIM(s, <whitespace>)` |
+| `s.TrimStart()` | `LTRIM(s, <whitespace>)` |
+| `s.TrimEnd()` | `RTRIM(s, <whitespace>)` |
 | `s.Contains(value)` | `s LIKE '%value%' ESCAPE '\'` |
 | `s.StartsWith(value)` | `s LIKE 'value%' ESCAPE '\'` |
 | `s.EndsWith(value)` | `s LIKE '%value' ESCAPE '\'` |
-| `s.Equals(value)` | `s = value` |
+| `s.Equals(value)` | `s IS value` |
 | `s.Replace(old, new)` | `REPLACE(s, old, new)` |
 | `s.Substring(start, length)` | `SUBSTR(s, start + 1, length)` |
 | `s[index]` | `SUBSTR(s, index + 1, 1)` |
 | `s.IndexOf(value)` | `INSTR(s, value) - 1` |
+| `s.IndexOf(value, startIndex)` | `INSTR(SUBSTR(s, startIndex + 1), value)` adjusted back to a 0-based absolute index or `-1` |
 | `s.LastIndexOf(value)` | `CASE WHEN LENGTH(value) = 0 THEN LENGTH(s) ELSE COALESCE((WITH RECURSIVE find_pos(pos, rem) AS (SELECT 0, s UNION ALL SELECT pos + INSTR(rem, value), SUBSTR(rem, INSTR(rem, value) + 1) FROM find_pos WHERE INSTR(rem, value) > 0) SELECT MAX(pos) - 1 FROM find_pos WHERE pos > 0), -1) END` |
+| `s.LastIndexOf(value, startIndex)` | the same `LastIndexOf` search run over the prefix `SUBSTR(s, 1, startIndex + 1)`, so the match must fall within the first `startIndex + 1` characters |
 | `s.Insert(index, value)` | `SUBSTR(s, 1, index) \|\| value \|\| SUBSTR(s, index + 1)` |
 | `s.Remove(start)` | `SUBSTR(s, 1, start)` |
 | `s.Remove(start, count)` | `SUBSTR(s, 1, start) \|\| SUBSTR(s, start + count + 1)` |
-| `s.PadLeft(n)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB((n - LENGTH(s)) / 2 + (n - LENGTH(s)) % 2)), '00', ' '), 1, n - LENGTH(s)) \|\| s) END` |
+| `s.PadLeft(n)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB(n - LENGTH(s))), '00', ' '), 1, n - LENGTH(s)) \|\| s) END` |
 | `s.PadLeft(n, c)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB(n - LENGTH(s))), '00', c), 1, n - LENGTH(s)) \|\| s) END` |
-| `s.PadRight(n)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (s \|\| (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB((n - LENGTH(s)) / 2 + (n - LENGTH(s)) % 2)), '00', ' '), 1, n - LENGTH(s)))) END` |
+| `s.PadRight(n)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (s \|\| (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB(n - LENGTH(s))), '00', ' '), 1, n - LENGTH(s)))) END` |
 | `s.PadRight(n, c)` | `CASE WHEN LENGTH(s) >= n THEN s ELSE (s \|\| (SELECT SUBSTR(REPLACE(HEX(ZEROBLOB(n - LENGTH(s))), '00', c), 1, n - LENGTH(s)))) END` |
 | `s + other` | `s \|\| other` |
 | `string.Concat(a, b, ...)` | `a \|\| b \|\| ...` |
 | `string.Join(sep, values)` | `val1 \|\| sep \|\| val2 \|\| ...` |
 | `string.Compare(a, b)` | `CASE WHEN a = b THEN 0 WHEN a < b THEN -1 ELSE 1 END` |
+| `string.Compare(a, indexA, b, indexB, length)` | the same `Compare`, run over `SUBSTR(a, indexA + 1, length)` and `SUBSTR(b, indexB + 1, length)` |
 | `s.CompareTo(other)` | `CASE WHEN s = other THEN 0 WHEN s < other THEN -1 ELSE 1 END` |
-| `string.IsNullOrEmpty(s)` | `(s IS NULL OR s = '')` |
-| `string.IsNullOrWhiteSpace(s)` | `(s IS NULL OR TRIM(s, ' ') = '')` |
+| `string.IsNullOrEmpty(s)` | `(COALESCE(s, '') = '')` |
+| `string.IsNullOrWhiteSpace(s)` | `(TRIM(COALESCE(s, ''), CHAR(9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288)) = '')` |
 
-Pass `StringComparison.OrdinalIgnoreCase` to `Contains`, `StartsWith`, or `EndsWith` to make the match case insensitive:
+In `+`, `string.Concat` and `string.Join`, a nullable string column is wrapped in `COALESCE(col, '')`, so a `NULL` value becomes an empty string. This matches .NET, where `string.Concat` and `string.Join` treat a `null` argument as empty.
+
+String length, comparison, ordering and `Substring` bounds have SQLite-specific behavior. See [Limitations](Limitations).
+
+`Contains`, `StartsWith` and `EndsWith` use `LIKE`, which is case-insensitive for ASCII by default. To make them case-sensitive, build the database with `UseCaseSensitiveStringComparison()`. They then translate to `INSTR` / `SUBSTR` instead of `LIKE`. See [Storage Options](Storage%20Options).
+
+Pass `StringComparison.OrdinalIgnoreCase` to `Contains`, `StartsWith` or `EndsWith` to force a case-insensitive match regardless of that option:
 
 ```csharp
 var results = await db.Table<Book>()
@@ -123,14 +137,14 @@ var results = await db.Table<Book>()
 
 | C# | SQL |
 |---|---|
-| `char.ToLower(c)` | `LOWER(c)` |
-| `char.ToUpper(c)` | `UPPER(c)` |
-| `char.IsWhiteSpace(c)` | `TRIM(c) = ''` |
-| `char.IsAsciiDigit(c)` | `c >= '0' AND c <= '9'` |
-| `char.IsAsciiLetter(c)` | `(c >= 'a' AND c <= 'z') OR (c >= 'A' AND c <= 'Z')` |
-| `char.IsAsciiLetterOrDigit(c)` | `(c >= '0' AND c <= '9') OR (c >= 'a' AND c <= 'z') OR (c >= 'A' AND c <= 'Z')` |
-| `char.IsAsciiLetterLower(c)` | `c >= 'a' AND c <= 'z'` |
-| `char.IsAsciiLetterUpper(c)` | `c >= 'A' AND c <= 'Z'` |
+| `char.ToLower(c)` / `char.ToLowerInvariant(c)` | `LOWER(c)` |
+| `char.ToUpper(c)` / `char.ToUpperInvariant(c)` | `UPPER(c)` |
+| `char.IsWhiteSpace(c)` | `TRIM(c, CHAR(9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288)) = ''` |
+| `char.IsAsciiDigit(c)` | `c BETWEEN '0' AND '9'` |
+| `char.IsAsciiLetter(c)` | `LOWER(c) BETWEEN 'a' AND 'z'` |
+| `char.IsAsciiLetterOrDigit(c)` | `(c BETWEEN '0' AND '9') OR (LOWER(c) BETWEEN 'a' AND 'z')` |
+| `char.IsAsciiLetterLower(c)` | `c BETWEEN 'a' AND 'z'` |
+| `char.IsAsciiLetterUpper(c)` | `c BETWEEN 'A' AND 'Z'` |
 
 ## DateTime Properties
 
@@ -146,7 +160,7 @@ var years = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported properties: `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`, `Millisecond`, `Ticks`, `DayOfWeek`, `DayOfYear`, `Date`, `TimeOfDay`.
+Supported properties are `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`, `Millisecond`, `Ticks`, `DayOfWeek`, `DayOfYear`, `Date` and `TimeOfDay`.
 
 ## DateTime Methods
 
@@ -156,7 +170,7 @@ var shifted = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported methods: `Add`, `AddYears`, `AddMonths`, `AddDays`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, `AddMicroseconds`, `AddTicks`.
+Supported methods are `Add`, `AddYears`, `AddMonths`, `AddDays`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, `AddMicroseconds` and `AddTicks`.
 
 ## DateOnly Properties
 
@@ -168,7 +182,7 @@ var recent = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported properties: `Year`, `Month`, `Day`, `DayOfWeek`, `DayOfYear`.
+Supported properties are `Year`, `Month`, `Day`, `DayOfWeek` and `DayOfYear`.
 
 ## DateOnly Methods
 
@@ -178,27 +192,27 @@ var shifted = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported methods: `AddYears`, `AddMonths`, `AddDays`.
+Supported methods are `AddYears`, `AddMonths` and `AddDays`.
 
 ## DateTimeOffset Properties
 
-Supported properties: `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`, `Millisecond`, `Ticks`, `DayOfWeek`, `DayOfYear`, `Date`, `TimeOfDay`.
+Supported properties are `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`, `Millisecond`, `Ticks`, `DayOfWeek`, `DayOfYear`, `Date` and `TimeOfDay`.
 
 ## DateTimeOffset Methods
 
-Supported methods: `Add`, `AddYears`, `AddMonths`, `AddDays`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, `AddMicroseconds`, `AddTicks`.
+Supported methods are `Add`, `AddYears`, `AddMonths`, `AddDays`, `AddHours`, `AddMinutes`, `AddSeconds`, `AddMilliseconds`, `AddMicroseconds` and `AddTicks`.
 
 ## TimeOnly Properties
 
-Supported properties: `Hour`, `Minute`, `Second`, `Ticks`.
+Supported properties are `Hour`, `Minute`, `Second` and `Ticks`.
 
 ## TimeOnly Methods
 
-Supported methods: `Add`, `AddHours`, `AddMinutes`.
+Supported methods are `Add`, `AddHours` and `AddMinutes`.
 
 ## TimeSpan Properties
 
-Supported properties: `Days`, `TotalDays`, `Hours`, `TotalHours`, `Minutes`, `TotalMinutes`, `Seconds`, `TotalSeconds`, `Milliseconds`, `TotalMilliseconds`, `Ticks`.
+Supported properties are `Days`, `TotalDays`, `Hours`, `TotalHours`, `Minutes`, `TotalMinutes`, `Seconds`, `TotalSeconds`, `Milliseconds`, `TotalMilliseconds` and `Ticks`.
 
 ## TimeSpan Methods
 
@@ -208,7 +222,7 @@ var results = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported methods: `Add`, `Subtract`, `Negate`, `Duration`.
+Supported methods are `Add`, `Subtract`, `Negate` and `Duration`.
 
 You can also call the static `TimeSpan` creation methods inside an expression:
 
@@ -218,7 +232,7 @@ var results = await db.Table<Order>()
     .ToListAsync();
 ```
 
-Supported static methods: `FromDays`, `FromHours`, `FromMinutes`, `FromSeconds`, `FromMilliseconds`, `FromMicroseconds`, `FromTicks`.
+Supported static methods are `FromDays`, `FromHours`, `FromMinutes`, `FromSeconds`, `FromMilliseconds`, `FromMicroseconds` and `FromTicks`.
 
 ## Guid
 

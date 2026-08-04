@@ -10,7 +10,7 @@ SQLiteOptions options = new SQLiteOptionsBuilder("mydb.sqlite")
 using SQLiteDatabase db = new(options);
 ```
 
-`UseDateTimeStorage`, `UseDateTimeOffsetStorage`, `UseTimeSpanStorage`, `UseDateOnlyStorage`, `UseTimeOnlyStorage`, `UseDecimalStorage`, and `UseEnumStorage` each set the corresponding mode and optionally the format string. Chain them together with `AddTypeConverter`, `AddMethodTranslator`, `AddPropertyTranslator`, `UseWalMode`, `UseOpenFlags`, and `UseEncryptionKey` to configure the whole database in one place.
+`UseDateTimeStorage`, `UseDateTimeOffsetStorage`, `UseTimeSpanStorage`, `UseDateOnlyStorage`, `UseTimeOnlyStorage`, `UseDecimalStorage`, `UseEnumStorage` and `UseCharStorage` each set the corresponding mode and optionally the format string. Chain them together with `AddTypeConverter`, `AddMethodTranslator`, `AddPropertyTranslator`, `UseWalMode`, `UseOpenFlags` and `UseEncryptionKey` to configure the whole database in one place.
 
 Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you need to change a setting, build a new options instance.
 
@@ -21,7 +21,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 | Property | Type | Default |
 |---|---|---|
 | `DateTimeStorage` | `DateTimeStorageMode` | `Integer` |
-| `DateTimeFormat` | `string` | `"yyyy-MM-dd HH:mm:ss"` |
+| `DateTimeFormat` | `string` | `"yyyy-MM-dd HH:mm:ss.FFFFFFF"` |
 
 | Mode | SQLite type | Example value |
 |---|---|---|
@@ -42,7 +42,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 | Property | Type | Default |
 |---|---|---|
 | `DateTimeOffsetStorage` | `DateTimeOffsetStorageMode` | `Ticks` |
-| `DateTimeOffsetFormat` | `string` | `"yyyy-MM-dd HH:mm:ss zzz"` |
+| `DateTimeOffsetFormat` | `string` | `"yyyy-MM-dd HH:mm:ss.FFFFFFF zzz"` |
 
 | Mode | SQLite type | Example value |
 |---|---|---|
@@ -56,7 +56,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 
 `TextFormatted` uses `DateTimeOffsetFormat` as the format string when reading and writing values.
 
-> LINQ property access (`Year`, `Month`, `Day`, etc.) is not supported with `TextFormatted`. Switch to `Ticks` if you need it.
+> The same rule as `DateTime` applies. Property access like `Year` or `Month` in a query needs one of the tick modes, not `TextFormatted`.
 
 ---
 
@@ -74,7 +74,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 
 `Text` uses `DateOnlyFormat` as the format string when reading and writing values.
 
-> LINQ property access (`Year`, `Month`, `Day`, etc.) is not supported with `Text`. Switch to `Integer` if you need it.
+> With `Text` storage, `Year`, `Month` and `Day` cannot be used inside `Where` or `OrderBy`. Use `Integer` to query date parts.
 
 ---
 
@@ -83,7 +83,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 | Property | Type | Default |
 |---|---|---|
 | `TimeOnlyStorage` | `TimeOnlyStorageMode` | `Integer` |
-| `TimeOnlyFormat` | `string` | `"HH:mm:ss"` |
+| `TimeOnlyFormat` | `string` | `"HH:mm:ss.FFFFFFF"` |
 
 | Mode | SQLite type | Example value |
 |---|---|---|
@@ -92,7 +92,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 
 `Text` uses `TimeOnlyFormat` as the format string when reading and writing values.
 
-> LINQ property access (`Hour`, `Minute`, `Second`) is not supported with `Text`. Switch to `Integer` if you need it.
+> `Hour`, `Minute` and `Second` only translate to SQL under `Integer` storage.
 
 ---
 
@@ -110,7 +110,7 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 
 `Text` uses `TimeSpanFormat` as the format string. The default `"c"` is the standard constant (invariant) format.
 
-> LINQ property access (`Days`, `Hours`, `TotalDays`, etc.) is not supported with `Text`. Switch to `Integer` if you need it.
+> Component properties such as `Days` and `TotalHours` do not translate under `Text` storage. Pick `Integer` when queries read them.
 
 ---
 
@@ -149,18 +149,64 @@ Once you call `Build()`, the returned `SQLiteOptions` is fully read-only. If you
 
 ---
 
+## Char
+
+| Property | Type | Default |
+|---|---|---|
+| `CharStorage` | `CharStorageMode` | `Text` |
+
+| Mode | SQLite type | Example value |
+|---|---|---|
+| `Text` | TEXT | `"A"` |
+| `Integer` | INTEGER | `65` |
+
+`Text` stores the character as a single-character string. A lone UTF-16 surrogate cannot be stored this way and reads back as the replacement character.
+
+`Integer` stores the UTF-16 code unit as a number. It round-trips every char value exactly, including lone surrogates.
+
+```csharp
+SQLiteOptions options = new SQLiteOptionsBuilder("app.db")
+    .UseCharStorage(CharStorageMode.Integer)
+    .Build();
+```
+
+---
+
+## String Comparison
+
+| Property | Type | Default |
+|---|---|---|
+| `CaseSensitiveStringComparison` | `bool` | `false` |
+
+Controls how `string.Contains`, `string.StartsWith` and `string.EndsWith` translate to SQL.
+
+| Value | Behavior |
+|---|---|
+| `false` (default) | Translates to `LIKE`, which is case-insensitive for ASCII. |
+| `true` | Translates to `instr` / `substr`, which are case-sensitive. This matches .NET in-memory LINQ and the EF Core SQLite provider. |
+
+```csharp
+SQLiteOptions options = new SQLiteOptionsBuilder("app.db")
+    .UseCaseSensitiveStringComparison()
+    .Build();
+```
+
+The `StringComparison.OrdinalIgnoreCase` overloads stay case-insensitive regardless of this option. Note that case-sensitive `StartsWith` cannot use a `LIKE 'prefix%'` index scan.
+
+---
+
 ## Auto-Increment Primary Keys
 
 | Property | Type | Default |
 |---|---|---|
 | `ExplicitAutoIncrementKeysPreserved` | `bool` | `false` |
 
-Controls how the `Add` family of methods (`Add`, `AddAsync`, `AddRange`, `AddRangeAsync`) handles the value already set on an `[AutoIncrement]` primary key.
+Controls how the `Add` family of methods (`Add` and `AddRange`) handles the value already set on an `[AutoIncrement]` primary key.
 
 | Value | Behavior |
 |---|---|
 | `false` (default) | The value on the entity is always overwritten. SQLite assigns a new id and writes it back to the property. |
-| `true` | A non-default value (for example, `Id == 5`) is used directly. The row is inserted at that id, and a uniqueness error is thrown if it is already taken. A type-default value (`Id == 0`) still triggers SQLite to assign one. |
+| `true` | A non-default value (for example, `Id == 5`) is used directly. The row is inserted at that id and a uniqueness error is thrown if it is already taken. A type-default value (`Id == 0`) still triggers SQLite to assign one. |
 
 Set this to `true` to match Entity Framework Core's `Add` behavior:
 

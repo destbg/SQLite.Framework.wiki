@@ -4,18 +4,18 @@ A short tour of `SQLite.Framework` on one page. Each section links to a deeper g
 
 ## What it is
 
-A small ORM that lets you use LINQ on a SQLite database. If you have used Entity Framework Core before, most things will feel familiar. The main difference is that this library does not have a change tracker, navigation properties, or migrations. It is built to be fast and to work with Native AOT.
+A small ORM that lets you use LINQ on a SQLite database. If you have used Entity Framework Core before, most things will feel familiar. The main difference is that this library has no automatic change tracker and no navigation properties. The heavier features have lightweight stand-ins. Write hooks cover before-save logic and a versioned migration runner handles schema versioning.
 
-`db.Table<T>()` returns a `SQLiteTable<T>`. That class implements `IQueryable<T>`, so any LINQ method works on it. Every method has an async version. Drop the `Async` suffix when you want the sync version.
+`db.Table<T>()` returns a `SQLiteTable<T>`. That class implements `IQueryable<T>`, so any LINQ method works on it.
 
 The framework keeps the generated SQL close to the shape of the LINQ query you wrote. It does not wrap the query in an extra subquery or rewrite it behind your back just to make a LINQ method work. If a method cannot be mapped to SQL cleanly, you get a clear `NotSupportedException` instead of a silently wrong result or a surprising query plan.
 
 ## Packages
 
-| Package | When to use |
+| Package | What it offers |
 |---|---|
-| `SQLite.Framework` | Default. Uses the SQLite that ships with the operating system. |
-| `SQLite.Framework.Bundled` | Ships its own SQLite binary. Use it when the OS version is too old. |
+| `SQLite.Framework` | Default. Uses the OS-provided SQLite on desktop and iOS, bundles its own on Android. |
+| `SQLite.Framework.Bundled` | Ships its own SQLite binary, independent of the OS version. |
 | `SQLite.Framework.Cipher` | SQLCipher for encrypted databases. |
 | `SQLite.Framework.Base` | No SQLite provider included. You bring your own. |
 | `SQLite.Framework.DependencyInjection` | `AddSQLiteDatabase` for `IServiceCollection`. |
@@ -31,7 +31,7 @@ Plain console:
 
 ```csharp
 SQLiteOptions options = new SQLiteOptionsBuilder("app.db")
-    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_35) // declare the SQLite floor
+    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_36) // declare the SQLite floor
     .UseWalMode()                     // optional, allows concurrent writes
     .UseGeneratedMaterializers()      // requires SQLite.Framework.SourceGenerator
     .DisableReflectionFallback()      // throws if a query needs runtime reflection
@@ -55,7 +55,7 @@ services.AddSQLiteDatabase<AppDatabase>(b =>
 
 The default lifetime is `Singleton`, which is the right choice for desktop and mobile apps. See [Dependency Injection](Dependency%20Injection) for more.
 
-A custom subclass keeps your tables in one place and gives you an async hook for schema setup. Use the async versions so the UI thread does not block on disk I/O at startup:
+A custom subclass keeps your tables in one place and gives you a hook for schema setup:
 
 ```csharp
 public class AppDatabase : SQLiteDatabase
@@ -78,7 +78,7 @@ await services.GetRequiredService<AppDatabase>().InitializeAsync();
 
 ## Defining models
 
-A model is a plain class. The attributes come from `System.ComponentModel.DataAnnotations`, `System.ComponentModel.DataAnnotations.Schema`, and `SQLite.Framework.Attributes`.
+A model is a plain class. The attributes come from `System.ComponentModel.DataAnnotations`, `System.ComponentModel.DataAnnotations.Schema` and `SQLite.Framework.Attributes`.
 
 ```csharp
 [Table("Project")]
@@ -100,15 +100,15 @@ Keep entity classes to the columns of the table. There are no navigation propert
 
 The most common attributes:
 
-- `[Key]` plus `[AutoIncrement]`. SQLite assigns the id and writes it back to the entity after `AddAsync`.
+- `[Key]` plus `[AutoIncrement]`. SQLite assigns the id and writes it back to the entity after `Add`.
 - `[Required]`. The column is `NOT NULL`. Nullable types like `string?` or `int?` map to nullable columns.
-- `[Indexed]`. Creates an index. You can make it unique, give it a name, or make it composite by using the same name on more than one column.
+- `[Indexed]`. Creates an index. You can make it unique, give it a name or make it composite by using the same name on more than one column.
 - `[Column("...")]` and `[Table("...")]`. Rename a column or a table.
 - `[WithoutRowId]`. A class-level attribute. The primary key must not be `[AutoIncrement]`.
 - `[StrictTable]`. A class-level attribute. SQLite enforces declared column types on every write. Requires SQLite 3.37.0 or newer.
-- `[NotMapped]`. Leave a property out of the database. Useful for the rare case where you need a derived value on the class itself.
+- `[NotMapped]`. Leaves a property out of the database. The property stays on the class but maps to no column.
 
-Schema setup is safe to call on every startup because it uses `CREATE TABLE IF NOT EXISTS`. Track migrations through `db.Pragmas.UserVersion`. See [Defining Models](Defining%20Models) for the full list.
+Schema setup is safe to call on every startup because it uses `CREATE TABLE IF NOT EXISTS`. Track migrations with the versioned migration runner, `db.Schema.Migrations()`. See [Defining Models](Defining%20Models) for the full list.
 
 ## Foreign keys
 
@@ -126,17 +126,19 @@ public class Book
 }
 ```
 
-Set `OnDelete`, `OnUpdate`, or `Deferred` for richer behavior. `SetNull` requires the column to be nullable. Pass a column name to target a non-primary-key column: `[ReferencesTable(typeof(Country), nameof(Country.Code))]`.
+Set `OnDelete`, `OnUpdate` or `Deferred` for additional behavior. `SetNull` requires the column to be nullable. Pass a column name to target a non-primary-key column with `[ReferencesTable(typeof(Country), nameof(Country.Code))]`.
 
-For composite keys, or for a runtime decision, use the fluent builder:
+For composite keys, declare the foreign key in `OnModelCreating`:
 
 ```csharp
-db.Schema.Table<OrderLine>()
-    .ForeignKey<Order>(
-        l => new { l.OrderId, l.OrderVersion },
-        o => new { o.Id, o.Version },
-        onDelete: SQLiteForeignKeyAction.Cascade)
-    .CreateTable();
+protected override void OnModelCreating(SQLiteModelBuilder builder)
+{
+    builder.Entity<OrderLine>()
+        .ForeignKey<Order>(
+            l => new { l.OrderId, l.OrderVersion },
+            o => new { o.Id, o.Version },
+            onDelete: SQLiteForeignKeyAction.Cascade);
+}
 ```
 
 ## Data types
@@ -182,15 +184,15 @@ await projects.Where(p => p.CategoryId == 5)
 Upsert with `ON CONFLICT`:
 
 ```csharp
-projects.Upsert(p, c => c.OnConflict(x => x.Id).DoUpdateAll());
-projects.Upsert(p, c => c.OnConflict(x => new { x.Id, x.CategoryId }).DoUpdate(x => x.Name));
-projects.Upsert(p, c => c.OnConflict(x => x.Id).DoNothing());
+await projects.UpsertAsync(p, c => c.OnConflict(x => x.Id).DoUpdateAll());
+await projects.UpsertAsync(p, c => c.OnConflict(x => new { x.Id, x.CategoryId }).DoUpdate(x => x.Name));
+await projects.UpsertAsync(p, c => c.OnConflict(x => x.Id).DoNothing());
 ```
 
 Insert from another query:
 
 ```csharp
-db.Table<ProjectArchive>().InsertFromQuery(
+await db.Table<ProjectArchive>().InsertFromQueryAsync(
     db.Table<Project>()
         .Where(p => !p.IsActive)
         .Select(p => new ProjectArchive { Id = p.Id, Name = p.Name }));
@@ -252,7 +254,7 @@ For a left join, add `into` and `DefaultIfEmpty()`. For a cross join, chain `fro
 
 ## Subqueries
 
-Any `IQueryable` can be used inside a `Where` clause as a subquery. `Contains` produces `IN (SELECT ...)`. Aggregates on a subquery (such as `Max`, `Min`, or `Count`) become a scalar value. An inner query can read columns from the outer row, which is a correlated subquery. See [Subqueries](Subqueries).
+Any `IQueryable` can be used inside a `Where` clause as a subquery. `Contains` produces `IN (SELECT ...)`. Aggregates on a subquery (such as `Max`, `Min` or `Count`) become a scalar value. An inner query can read columns from the outer row, which is a correlated subquery. See [Subqueries](Subqueries).
 
 ## Grouping
 
@@ -267,16 +269,16 @@ var stats = await (
 ).ToListAsync();
 ```
 
-If you call `db.Table<T>().GroupBy(...).ToListAsync()`, the rows come back without a SQL `GROUP BY` and the framework builds the groups in memory. The source generator handles common key shapes such as a single property, an anonymous type, or simple arithmetic. See [Grouping and Aggregates](Grouping%20and%20Aggregates).
+If you call `db.Table<T>().GroupBy(...).ToListAsync()`, the rows come back without a SQL `GROUP BY` and the framework builds the groups in memory. The source generator handles common key shapes such as a single property, an anonymous type or simple arithmetic. See [Grouping and Aggregates](Grouping%20and%20Aggregates).
 
 ## Expressions translated to SQL
 
 Inside `Where` and `Select` you can use:
 
 - Arithmetic: `+`, `-`, `*`, `/`, `%`.
-- Strings: `Length`, `ToUpper`, `ToLower`, `Trim`, `Contains`, `StartsWith`, `EndsWith`, `Replace`, `Substring`, `IndexOf`, `+` and `Concat`, `string.Join`, `string.IsNullOrEmpty`, and `string.IsNullOrWhiteSpace`. `StringComparison.OrdinalIgnoreCase` works on `Contains`, `StartsWith`, and `EndsWith`.
+- Strings: `Length`, `ToUpper`, `ToLower`, `Trim`, `Contains`, `StartsWith`, `EndsWith`, `Replace`, `Substring`, `IndexOf`, `+` and `Concat`, `string.Join`, `string.IsNullOrEmpty` and `string.IsNullOrWhiteSpace`. `StringComparison.OrdinalIgnoreCase` works on `Contains`, `StartsWith` and `EndsWith`.
 - Math: `Math.Abs`, `Round`, `Floor`, `Ceiling`, `Pow`, `Sqrt`, `Exp`, `Log`, `Log10`, `Sign`, `Max`, `Min`.
-- `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset`, and `TimeSpan` parts (`Year`, `Month`, `Day`, `Hour`, `DayOfWeek`, and so on) plus arithmetic methods (`AddDays`, `Subtract`, and friends).
+- `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset` and `TimeSpan` parts (`Year`, `Month`, `Day`, `Hour`, `DayOfWeek` and so on) plus arithmetic methods (`AddDays`, `Subtract` and friends).
 - The `??` operator turns into `COALESCE`.
 - Captured local variables become parameters automatically.
 
@@ -304,15 +306,15 @@ var rows = await db.FromSql<Project>(
 ).ToListAsync();
 
 // Direct execution, no wrapping. Column names must match property names. Alias them in the SQL if they do not.
-var dtos = db.Query<MyDto>(
+var dtos = await db.QueryAsync<MyDto>(
     "SELECT Name AS Title, Id FROM Project WHERE CategoryId = @cat",
     new { cat = 5 });
 
 int affected = await db.ExecuteAsync("DELETE FROM Project WHERE Id = @id", new { id = 5 });
-int count = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Project")!;
+int count = (await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Project"))!;
 ```
 
-The direct methods are `Query`, `QueryFirst`, `QueryFirstOrDefault`, `QuerySingle`, `QuerySingleOrDefault`, `ExecuteScalar`, and `Execute`. Each one has an async version.
+The direct methods are `Query`, `QueryFirst`, `QueryFirstOrDefault`, `QuerySingle`, `QuerySingleOrDefault`, `ExecuteScalar` and `Execute`.
 
 You can also see the SQL that LINQ would produce:
 
@@ -341,7 +343,7 @@ Configure them on the options builder:
 
 `AddQueryFilter<T>` runs on every query for matching entities, plus on `ExecuteUpdate` and `ExecuteDelete`. The registration type can be an interface, so you cover many entity types in one line. To skip filters in a single query, call `.IgnoreQueryFilters()`.
 
-`OnAction` is the cross-entity hook that works well with AOT. Your hook returns the action to actually run, like `Add`, `Update`, `Remove`, `AddOrUpdate`, or `Skip`.
+`OnAction` is the cross-entity hook that works well with AOT. Your hook returns the action to actually run, like `Add`, `Update`, `Remove`, `AddOrUpdate` or `Skip`.
 
 ## Multi-threading
 
@@ -365,9 +367,9 @@ The generator runs once per project. Each project that builds queries needs its 
 - `decimal` loses precision past about 15 digits because it is stored as `double`. For exact arithmetic, store the value as a string.
 - `DateTimeOffset` round trips drop the offset.
 - A `SQLiteTransaction` is bound to the async flow that opened it. Do not pass it across threads.
-- Inside an outer transaction, pass `runInTransaction: false` to `AddRangeAsync`, `UpdateRangeAsync`, and `RemoveRangeAsync` to avoid a redundant savepoint.
-- `FromSql<T>` wraps your SQL in a subquery and selects every mapped column. If your SQL is missing a column, it throws. Either select all columns, project into a smaller type, or use `Query<T>`, which does not wrap.
+- Inside an outer transaction, pass `runInTransaction: false` to `AddRangeAsync`, `UpdateRangeAsync` and `RemoveRangeAsync` to avoid a redundant savepoint.
+- `FromSql<T>` wraps your SQL in a subquery and selects every mapped column. If your SQL is missing a column, it throws. Either select all columns, project into a smaller type or use `Query<T>`, which does not wrap.
 
 ## Working with an AI agent
 
-If you write code with an AI coding agent, see [AI Assistance](AI%20Assistance) for a ready-made cheat sheet you can drop into your project.
+If you write code with an AI coding agent, give it this Overview page as a reference. See [AI Assistance](AI%20Assistance) for how to wire it into Claude Code, Cursor, Copilot and other agents.

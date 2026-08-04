@@ -1,10 +1,10 @@
 # SQLite.Framework
 
-A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET, Avalonia and other AOT-published .NET apps. It gives you LINQ queries, async support, and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
+A lightweight [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) for SQLite, built for .NET, Avalonia and other AOT-published .NET apps. It gives you LINQ queries, async support and AOT compatibility, with an API that will feel familiar if you have used Entity Framework before.
 
 ```csharp
 SQLiteOptions options = new SQLiteOptionsBuilder("library.db")
-    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_35)
+    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_36)
     .Build();
 using SQLiteDatabase db = new(options);
 
@@ -18,14 +18,14 @@ var affordable = await books.Where(b => b.Price < 30).ToListAsync();
 
 ## Packages
 
-| Package | When to use |
+| Package | What it offers |
 |---|---|
-| `SQLite.Framework` | Default. Uses the SQLite version that ships with the OS. Works on all major platforms. |
-| `SQLite.Framework.Bundled` | Ships its own SQLite binary. Use this when the OS-provided SQLite is too old or you need a specific version. |
+| `SQLite.Framework` | Default. Uses the OS-provided SQLite on desktop and iOS and bundles its own on Android, which has no app-usable system SQLite. |
+| `SQLite.Framework.Bundled` | Ships its own SQLite binary, independent of the OS-provided SQLite. |
 | `SQLite.Framework.Cipher` | Uses SQLCipher for encrypted databases. Call `UseEncryptionKey` on the options builder to enable encryption. |
-| `SQLite.Framework.Base` | No SQLite provider included. Use this when you want to supply your own SQLitePCLRaw provider. You are responsible for calling `SQLitePCL.Batteries_V2.Init()` before creating a database. |
-| `SQLite.Framework.DependencyInjection` | `AddSQLiteDatabase` helpers for `Microsoft.Extensions.DependencyInjection`. Use it to register a `SQLiteDatabase` (or a subclass) into an `IServiceCollection`. |
-| `SQLite.Framework.SourceGenerator` | Build-time source generator that writes materializers for your entities and `Select` projections. Avoids reflection for every public type the generator can see. Recommended for Native AOT builds. |
+| `SQLite.Framework.Base` | No SQLite provider included. You supply your own SQLitePCLRaw provider and call `SQLitePCL.Batteries_V2.Init()` before creating a database. |
+| `SQLite.Framework.DependencyInjection` | `AddSQLiteDatabase` helpers that register a `SQLiteDatabase` (or a subclass) into an `IServiceCollection` for `Microsoft.Extensions.DependencyInjection`. |
+| `SQLite.Framework.SourceGenerator` | Build-time source generator that writes materializers for your entities and `Select` projections. Recommended for Native AOT builds, where it removes the reflection-driven materializer path. |
 
 All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose the same API and assembly name, so you can swap between them without changing any code. The other packages layer optional features on top.
 
@@ -34,23 +34,25 @@ All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose t
 - LINQ queries with `IQueryable` support
 - Async versions of every operation
 - CRUD operations with typed tables
-- Joins, group by, aggregates, and subqueries
+- Joins, group by, aggregates and subqueries
 - Bulk delete and update with `ExecuteDelete` and `ExecuteUpdate`
 - Transactions using SQLite savepoints
 - Raw SQL via `FromSql`
 - Full-text search through SQLite's FTS5 module
 - Spatial queries through SQLite's R-Tree module
 - AOT compatible, works great in .NET MAUI and Avalonia apps
-- Supports .NET 8, 9, and 10
+- Supports .NET 8, 9 and 10
 
 ## Pages
 
 - [Overview](Overview)
 - [Getting Started](Getting%20Started)
+- [Choosing a SQLite Version](Choosing%20a%20SQLite%20Version)
 - [Defining Models](Defining%20Models)
 - [Samples](Samples)
 - [CRUD Operations](CRUD%20Operations)
 - [Querying](Querying)
+- [Query Filters](Query%20Filters)
 - [Expressions](Expressions)
 - [Subqueries](Subqueries)
 - [Joins](Joins)
@@ -64,9 +66,14 @@ All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose t
 - [Backup](Backup)
 - [Attached Databases](Attached%20Databases)
 - [Schema](Schema)
+- [Migrations](Migrations)
+- [Triggers](Triggers)
+- [Views](Views)
+- [Limitations](Limitations)
 - [Data Types](Data%20Types)
 - [Storage Options](Storage%20Options)
 - [Custom Converters](Custom%20Converters)
+- [Dates and Times](Dates%20and%20Times)
 - [JSON and JSONB](JSON%20and%20JSONB)
 - [Window Functions](Window%20Functions)
 - [Full Text Search](Full%20Text%20Search)
@@ -77,6 +84,12 @@ All SQLite-provider packages (`Framework`, `Bundled`, `Cipher`, `Base`) expose t
 - [Native AOT](Native%20AOT)
 - [Source Generator](Source%20Generator)
 - [Dependency Injection](Dependency%20Injection)
+- [Platform Support](Platform%20Support)
+- [Testing](Testing)
+- [Troubleshooting](Troubleshooting)
+- [Data Seeding](Data%20Seeding)
+- [Existing Databases](Existing%20Databases)
+- [Recipes](Recipes)
 - [Migrating from sqlite-net-pcl](Migrating%20from%20sqlite-net-pcl)
 - [Migrating from EF Core](Migrating%20from%20EF%20Core)
 - [AI Assistance](AI%20Assistance)

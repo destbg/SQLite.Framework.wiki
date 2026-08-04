@@ -1,16 +1,16 @@
 # Migrating from sqlite-net-pcl
 
-This page covers some of the key differences between `sqlite-net-pcl` and `SQLite.Framework` to help you move an existing project over.
+This page covers some differences between `sqlite-net-pcl` and `SQLite.Framework` to help you move an existing project over.
 
 ## LINQ Select Is Fully Supported
 
-`sqlite-net-pcl` does not translate `Select` projections to SQL. It supports `Where`, `OrderBy`, `Take`, `Skip`, and `Count` in SQL, but it always fetches every column from the database. Any `Select` projection is applied in memory on the client after the full rows are read. This means that even if you only need two columns from a twenty-column table, you pay the cost of reading all twenty.
+`sqlite-net-pcl` does not translate `Select` projections to SQL. It supports `Where`, `OrderBy`, `Take`, `Skip` and `Count` in SQL, but it always fetches every column from the database. Any `Select` projection is applied in memory on the client after the full rows are read. This means that even if you only need two columns from a twenty-column table, you pay the cost of reading all twenty.
 
 `SQLite.Framework` translates `Select` to SQL, so only the columns you ask for are sent over the wire:
 
 ```csharp
 // sqlite-net-pcl reads all columns, then picks Title and Price in memory
-var summaries = db.Table<Book>().Select(b => new { b.Title, b.Price }).ToList();
+var summaries = await db.Table<Book>().Select(b => new { b.Title, b.Price }).ToListAsync();
 
 // SQLite.Framework generates SELECT BookTitle, BookPrice FROM Books
 var summaries = await db.Table<Book>()
@@ -40,7 +40,7 @@ var result = await db.FromSql<BookSummary>(
 
 ```csharp
 // Missing columns on the model are null/default instead of throwing
-List<Book> books = db.Query<Book>(
+List<Book> books = await db.QueryAsync<Book>(
     "SELECT BookId AS Id, BookTitle AS Title FROM Books"
 );
 ```
@@ -87,7 +87,7 @@ When `TimeSpanStorage` is set to `Text`, LINQ property access like `.Days` and `
 
 `sqlite-net-pcl` supports a `[StoreAsText]` attribute that stores enum values as their name instead of their number. Set `EnumStorage = EnumStorageMode.Text` to write enums as text names.
 
-Note that `sqlite-net-pcl`'s `[StoreAsText]` is applied per enum type, while `SQLite.Framework`'s `EnumStorage` is a global setting that applies to all enums. If your existing database has a mix of text and integer enums, reading still works correctly because `SQLite.Framework` detects the format automatically. Writing consistently will require that all enums use the same format.
+`sqlite-net-pcl`'s `[StoreAsText]` is applied per enum type, while `SQLite.Framework`'s `EnumStorage` is a global setting that applies to all enums. If your existing database has a mix of text and integer enums, reading still works correctly because `SQLite.Framework` detects the format automatically. Writing consistently will require that all enums use the same format.
 
 ### DateTimeOffset
 
@@ -97,7 +97,7 @@ Both libraries store `DateTimeOffset` as a tick count and always read it back wi
 
 ### Types not in sqlite-net-pcl
 
-`SQLite.Framework` supports `DateOnly`, `TimeOnly`, and `char`. These do not exist in sqlite-net-pcl, so there is nothing to migrate.
+`SQLite.Framework` supports `DateOnly`, `TimeOnly` and `char`. These do not exist in sqlite-net-pcl, so there is nothing to migrate.
 
 ## Other Differences
 

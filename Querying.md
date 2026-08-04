@@ -2,7 +2,7 @@
 
 `db.Table<T>()` returns an `IQueryable<T>`. You can chain standard LINQ methods on it and call one of the terminal methods to run the query.
 
-The framework keeps the SQL close to the shape of the LINQ query you wrote. It does not silently wrap the query in an extra subquery, reorder operations, or rewrite the chain into something different just to make a method work. When a LINQ method does not have a clean one-to-one mapping to SQL, the framework throws a clear `NotSupportedException` instead. This keeps the generated SQL predictable and easy to reason about.
+The framework keeps the SQL close to the shape of the LINQ query you wrote. It does not reorder operations or rewrite the chain into something different just to make a method work. When a LINQ method does not have a clean one-to-one mapping to SQL, the framework throws a clear `NotSupportedException` instead. This keeps the generated SQL predictable and easy to reason about.
 
 ## Get All Records
 
@@ -24,7 +24,7 @@ var byAuthor = await db.Table<Book>()
 
 ## Mix AND and OR with WhereBuilder
 
-Chained `Where` calls always combine with `AND`. When you need `OR` between predicates, or when a filter comes from a search object whose fields are optional, use `WhereBuilder`. It collects `And` and `Or` calls on a small builder and emits one `WHERE` clause with just the active predicates.
+Chained `Where` calls always combine with `AND`. `WhereBuilder` collects `And` and `Or` calls on a small builder and emits one `WHERE` clause with just the active predicates.
 
 The common case is a filter object with several nullable fields. Each field is added to the builder only when it is set:
 
@@ -103,6 +103,15 @@ Chain `ThenBy` or `ThenByDescending` for multiple sort columns:
 var sorted = await db.Table<Book>()
     .OrderBy(b => b.Genre)
     .ThenByDescending(b => b.Price)
+    .ToListAsync();
+```
+
+Pass a `SQLiteNullsOrder` to control where nulls land, which emits `NULLS FIRST` or `NULLS LAST`. Requires SQLite 3.30 or newer.
+
+```csharp
+var sorted = await db.Table<Book>()
+    .OrderBy(b => b.PublishedAt, SQLiteNullsOrder.Last)
+    .ThenByDescending(b => b.Price, SQLiteNullsOrder.First)
     .ToListAsync();
 ```
 
@@ -201,36 +210,12 @@ var results = await db.Table<Book>()
 
 ## Global Query Filters
 
-Register a predicate on the options builder and the framework injects it into every query against that entity. Useful for soft delete or row-level scoping, so the user code does not have to repeat the filter on every call site.
+Register a predicate on the options builder and the framework injects it into every query against that entity, so the filter is not repeated on each call site.
 
 ```csharp
 SQLiteOptions options = new SQLiteOptionsBuilder("app.db")
     .AddQueryFilter<Book>(b => !b.IsDeleted)
     .Build();
-
-// The filter is applied automatically.
-List<Book> books = db.Table<Book>().ToList();
-
-// Composes with the user's Where, ExecuteUpdate, and ExecuteDelete.
-db.Table<Book>().Where(b => b.Price > 10).ToList();
-db.Table<Book>().ExecuteDelete();
 ```
 
-The registration type can be an interface, in which case the filter applies to every entity that implements it. One registration covers all matching entities, no per-entity hookup needed.
-
-```csharp
-public interface ISoftDelete
-{
-    bool IsDeleted { get; set; }
-}
-
-builder.AddQueryFilter<ISoftDelete>(e => !e.IsDeleted);
-```
-
-Multiple filters per type are AND-combined. To opt out of every registered filter for a single query, call `IgnoreQueryFilters`:
-
-```csharp
-List<Book> all = db.Table<Book>().IgnoreQueryFilters().ToList();
-```
-
-The opt-out covers the whole query, including joined tables. Filters compose with `Join`, `GroupJoin`, `Count`, `Any`, `ExecuteUpdate`, and `ExecuteDelete`.
+To opt out for a single query, call `IgnoreQueryFilters()`. See the [Query Filters](Query%20Filters) page for interface registrations, exactly where filters apply, plus the soft delete and multi-tenancy patterns.

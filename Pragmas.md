@@ -6,26 +6,26 @@
 
 ```csharp
 db.Pragmas.ForeignKeys = true;
-db.Pragmas.JournalMode = "WAL";
+db.Pragmas.JournalMode = SQLiteJournalMode.Wal;
 db.Pragmas.SynchronousMode = SQLiteSynchronousMode.Normal;
 db.Pragmas.CacheSize = -4000;
 db.Pragmas.UserVersion = 3;
 
 bool enforced = db.Pragmas.ForeignKeys;
-string mode = db.Pragmas.JournalMode;
+SQLiteJournalMode mode = db.Pragmas.JournalMode;
 long pageSize = db.Pragmas.PageSize;
 long freePages = db.Pragmas.FreelistCount;
 ```
 
-The full set of built-in accessors:
+The full set of built-in accessors.
 
 | Property | Pragma | Notes |
 |---|---|---|
-| `ForeignKeys` | `foreign_keys` | True or false. Off by default in SQLite. |
+| `ForeignKeys` | `foreign_keys` | True or false. Off by default in SQLite. Cannot change inside a transaction and throws there, since SQLite ignores the change. |
 | `JournalMode` | `journal_mode` | `DELETE`, `WAL`, `MEMORY`, `TRUNCATE`, `PERSIST`, `OFF`. |
-| `CacheSize` | `cache_size` | Number of pages, or kibibytes if you pass a negative number. |
+| `CacheSize` | `cache_size` | Number of pages or kibibytes if you pass a negative number. |
 | `SynchronousMode` | `synchronous` | An `SQLiteSynchronousMode` enum: `Off`, `Normal`, `Full`, `Extra`. |
-| `UserVersion` | `user_version` | An integer your app picks. |
+| `UserVersion` | `user_version` | An integer in the file header. The migration runner uses it to track the schema version, so do not set it by hand when you use migrations. |
 | `PageSize` | `page_size` | Read only after the file has been written. |
 | `FreelistCount` | `freelist_count` | Read only. |
 | `RecursiveTriggers` | `recursive_triggers` | True or false. |
@@ -34,7 +34,7 @@ The full set of built-in accessors:
 | `BusyTimeout` | `busy_timeout` | Milliseconds the busy handler waits before returning `SQLITE_BUSY`. |
 | `MmapSize` | `mmap_size` | Bytes SQLite will memory-map. `0` disables. |
 | `AutoVacuum` | `auto_vacuum` | `SQLiteAutoVacuumMode` enum: `None`, `Full`, `Incremental`. Only takes effect before the first write. |
-| `IncrementalVacuum(pages)` | `incremental_vacuum` | Reclaims free pages. Pass `null` for all, or a count. |
+| `IncrementalVacuum(pages)` | `incremental_vacuum` | Reclaims free pages. Pass `null` for all or a count. |
 | `WalAutoCheckpoint` | `wal_autocheckpoint` | Pages-in-WAL threshold for auto checkpoint. |
 | `WalCheckpoint(mode)` | `wal_checkpoint` | Runs a checkpoint with the given `SQLiteWalCheckpointMode`. Returns `true` when fully checkpointed. |
 | `IntegrityCheck()` | `integrity_check` | Returns a list. `["ok"]` on a healthy database. |
@@ -47,11 +47,9 @@ The full set of built-in accessors:
 | `DataVersion` | `data_version` | Read-only. Increases when another connection modifies the database. |
 | `SchemaVersion` | `schema_version` | Read-only. Increases when the schema changes. |
 
-Each accessor also has an async wrapper, for example `GetBusyTimeoutAsync` and `SetBusyTimeoutAsync`, or `IntegrityCheckAsync`, in `AsyncPragmaExtensions`.
-
 ## SQLCipher pragmas
 
-On the `SQLite.Framework.Cipher` package the same accessor adds the `cipher_*` family. These are only visible when the `SQLITECIPHER` compile symbol is defined (the Cipher package sets it):
+On the `SQLite.Framework.Cipher` package the same accessor adds the `cipher_*` family. These are only visible when the `SQLITECIPHER` compile symbol is defined (the Cipher package sets it).
 
 | Property or method | Pragma | Notes |
 |---|---|---|
@@ -72,25 +70,25 @@ The cipher set-only properties (compatibility, page size, HMAC, KDF iterations, 
 `db.Pragmas.Master` and `db.Pragmas.Sequence` are LINQ-queryable views over `sqlite_master` and `sqlite_sequence`.
 
 ```csharp
-List<string> tables = db.Pragmas.Master
+List<string> tables = await db.Pragmas.Master
     .Where(m => m.Type == "table")
     .Select(m => m.Name)
-    .ToList();
+    .ToListAsync();
 ```
 
 `sqlite_sequence` only exists after the first `[AutoIncrement]` table is created.
 
 ## Pragma table-valued functions
 
-`db.Pragmas.TableInfo(name)`, `IndexList(name)`, and `ForeignKeyList(name)` wrap the SQLite pragma TVFs and return `IQueryable<T>`. The argument can be a column from an outer query, in which case the framework emits a single correlated SQL statement.
+`db.Pragmas.TableInfo(name)`, `IndexList(name)` and `ForeignKeyList(name)` wrap the SQLite pragma TVFs and return `IQueryable<T>`. The argument can be a column from an outer query, in which case the framework emits a single correlated SQL statement.
 
 ```csharp
-var rows = (
+var rows = await (
     from m in db.Pragmas.Master
     from p in db.Pragmas.TableInfo(m.Name)
     where m.Type == "table" && !m.Name.StartsWith("sqlite_")
     select new { Table = m.Name, Column = p.Name, Type = p.Type }
-).ToList();
+).ToListAsync();
 ```
 
 ## Adding more pragmas
@@ -117,7 +115,7 @@ using SQLiteDatabase db = new(options);
 ((AppPragmas)db.Pragmas).BusyTimeoutMs = 5000;
 ```
 
-The built-in accessors still work. `ForeignKeys`, `JournalMode`, and the others come along for free.
+The built-in accessors still work. `ForeignKeys`, `JournalMode` and the others come along for free.
 
 ## Notes
 

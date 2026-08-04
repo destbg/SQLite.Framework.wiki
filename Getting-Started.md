@@ -14,7 +14,7 @@ Build a read-only `SQLiteOptions` with `SQLiteOptionsBuilder` and hand it to the
 
 ```csharp
 SQLiteOptions options = new SQLiteOptionsBuilder("library.db")
-    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_35)
+    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_36)
     .Build();
 using SQLiteDatabase db = new(options);
 
@@ -34,15 +34,49 @@ var results = await books.Where(b => b.Price < 50).ToListAsync();
 
 ### Why a builder?
 
-`SQLiteOptionsBuilder` is mutable and lets you chain `Use*` / `Add*` calls. Once you call `Build()`, the returned `SQLiteOptions` is fully immutable, this makes it safe to share through dependency injection and reuse across databases without worrying about a late change affecting live code paths.
+`SQLiteOptionsBuilder` is mutable and lets you chain `Use*` / `Add*` calls. Once you call `Build()`, the returned `SQLiteOptions` is fully immutable. This makes it safe to share through dependency injection and reuse across databases without worrying about a late change affecting live code paths.
+
+### Configuring options in a subclass
+
+If you write a `SQLiteDatabase` subclass, you can set options in code by overriding `OnConfiguring`. The framework calls it once from the constructor and hands it a builder that mirrors the options you passed in. Change the builder and the framework rebuilds the options from it.
+
+```csharp
+public class AppDatabase : SQLiteDatabase
+{
+    public AppDatabase(SQLiteOptions options) : base(options)
+    {
+    }
+
+    protected override void OnConfiguring(SQLiteOptionsBuilder builder)
+    {
+        builder.UseWalMode();
+        builder.LogCommands(Console.WriteLine);
+    }
+}
+```
+
+You can also let the subclass own the whole configuration. Call the parameterless base constructor and set every option in `OnConfiguring`, including the database path. The subclass must override `OnConfiguring` in this form, or the constructor throws because there is no other source of options.
+
+```csharp
+public class AppDatabase : SQLiteDatabase
+{
+    protected override void OnConfiguring(SQLiteOptionsBuilder builder)
+    {
+        builder.DatabasePath = "app.db";
+        builder.UseWalMode();
+    }
+}
+
+using AppDatabase db = new();
+```
 
 ### Declaring a minimum SQLite version
 
-The system SQLite on Android and iOS varies by OS version, so a method that compiles against the framework may still fail at runtime if the device's SQLite is too old. Declare the floor your app commits to:
+The floor matters wherever the OS provides SQLite, which with this package is desktop and iOS. The version is tied to the OS version, so a method that compiles against the framework may still fail at runtime if the device's SQLite is too old. Android is not affected because this package bundles its own SQLite there and `SQLite.Framework.Bundled` bundles one on every platform. Declare the floor your app commits to:
 
 ```csharp
 SQLiteOptions options = new SQLiteOptionsBuilder("app.db")
-    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_35)
+    .UseMinimumSqliteVersion(SQLiteMinimumVersion.V3_36)
     .Build();
 ```
 
@@ -53,11 +87,13 @@ Behavior:
 
 The enum is available on `SQLite.Framework` (where the loaded SQLite comes from the OS and the version varies by device) and on `SQLite.Framework.Base` (where you bring your own provider). The `SQLite.Framework.Bundled` and `SQLite.Framework.Cipher` packages ship a SQLite with a known version, so the enum only has `Unspecified` in those.
 
+See [Choosing a SQLite Version](Choosing%20a%20SQLite%20Version) for how to pick the floor for each kind of app and what each floor enables.
+
 ## .NET MAUI App
 
 Use `FileSystem.AppDataDirectory` to get a path that works on every platform.
 
-Add the optional [`SQLite.Framework.DependencyInjection`](Dependency%20Injection) package and call `AddSQLiteDatabase` in `MauiProgram.cs`. The DI container creates the database once (`ServiceLifetime.Singleton` a good choice for mobile apps) and shares it across your app.
+Add the optional [`SQLite.Framework.DependencyInjection`](Dependency%20Injection) package and call `AddSQLiteDatabase` in `MauiProgram.cs`. The DI container creates the database once (`ServiceLifetime.Singleton` is a good choice for mobile apps) and shares it across your app.
 
 ```csharp
 // MauiProgram.cs
@@ -74,7 +110,7 @@ public static class MauiProgram
             b =>
             {
                 b.DatabasePath = dbPath;
-                b.MinimumSqliteVersion = SQLiteMinimumVersion.V3_35;
+                b.MinimumSqliteVersion = SQLiteMinimumVersion.V3_36;
             },
             ServiceLifetime.Singleton);
 
@@ -166,29 +202,27 @@ See [Defining Models](Defining%20Models) for the full list of attributes and opt
 
 ## Schema Migrations
 
-SQLite stores a 32-bit integer in the database file header called the user version. It starts at zero and you control it entirely. Use it to track which migrations have already run so your app can apply only what is missing on each launch.
+Migrations are versioned. Declare each schema version on the runner with `Version`, then call `Migrate`. The runner brings the database up to the current model and records the version it reached in the SQLite user version, a 32-bit integer in the database file header. A version that already ran is skipped on the next launch.
 
 ```csharp
-await db.Schema.CreateTableAsync<Author>();
-await db.Schema.CreateTableAsync<Book>();
-
-if (db.Pragmas.UserVersion == 1)
-{
-    db.Execute("ALTER TABLE Books ADD COLUMN BookGenre TEXT");
-    db.Pragmas.UserVersion = 2;
-}
-if (db.Pragmas.UserVersion == 2)
-{
-    db.Execute("ALTER TABLE Books ADD COLUMN BookInStock INTEGER NOT NULL DEFAULT 0");
-    db.Pragmas.UserVersion = 3;
-}
+await db.Schema.Migrations()
+    .Version(1, m => m
+        .CreateTable<Author>()
+        .CreateTable<Book>())
+    .MigrateAsync();
 ```
 
-Each block runs only once. On the next launch `UserVersion` is already at the latest number, so the blocks are skipped.
-
-There are the async versions:
+When you change a model later, add a new version so the runner reconciles the table again. For example, after you add a `Genre` property to `Book`, declare the next version.
 
 ```csharp
-int version = await db.Pragmas.GetUserVersionAsync();
-await db.Pragmas.SetUserVersionAsync(2);
+await db.Schema.Migrations()
+    .Version(1, m => m
+        .CreateTable<Author>()
+        .CreateTable<Book>())
+    .Version(2, m => m.TableChanged<Book>())
+    .MigrateAsync();
 ```
+
+Each version runs only once. On the next launch the recorded version is already at the latest number, so the runner does nothing.
+
+You can also put each version in its own file with `ISQLiteMigration` and register it with `Add<T>()`. See [Schema](Schema) for that pattern, plus column fills, renames, drops and raw SQL data steps.

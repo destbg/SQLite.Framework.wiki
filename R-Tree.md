@@ -54,32 +54,32 @@ public class GridCell
 }
 ```
 
-The default `SQLiteRTreeStorage.Float` uses `rtree` and accepts `float`, `double`, or `int` properties. SQLite always stores REAL as 8 bytes, so picking `float` and `double` is purely a CLR-side choice.
+The default `SQLiteRTreeStorage.Float` uses `rtree`, which stores every coordinate as a 32-bit float. A `float`, `double` or `int` property is accepted, but the value is rounded to a 32-bit float on write, so a value above 2^24 or a fraction that a 32-bit float cannot hold exactly, such as `0.2`, loses precision. Use `SQLiteRTreeStorage.Int32` for exact 32-bit integer coordinates. See [Limitations](Limitations).
 
 ## Querying
 
 R-Tree tables support the same LINQ surface as normal tables. The query planner will use the spatial index when the `Where` clause restricts every dimension with `min <= ? AND max >= ?` (or `BETWEEN`).
 
 ```csharp
-List<Region> hits = db.Table<Region>()
+List<Region> hits = await db.Table<Region>()
     .Where(r => r.MinX <= 5 && r.MaxX >= 5 && r.MinY <= 5 && r.MaxY >= 5)
-    .ToList();
+    .ToListAsync();
 ```
 
 You can also filter by an auxiliary column. The framework emits a regular `WHERE` clause for those, which SQLite applies after the R-Tree lookup.
 
 ```csharp
-List<Region> hits = db.Table<Region>()
+List<Region> hits = await db.Table<Region>()
     .Where(r => r.MinX <= 5 && r.MaxX >= 5 && r.Label == "downtown")
-    .ToList();
+    .ToListAsync();
 ```
 
 ## Inserting, updating, removing
 
-`Add`, `AddRange`, `Update`, `UpdateRange`, `Remove`, and `RemoveRange` work just like with a normal table. The framework binds the rowid, the bounding-box columns, and any auxiliary columns from the entity.
+`Add`, `AddRange`, `Update`, `UpdateRange`, `Remove` and `RemoveRange` work just like with a normal table. The framework binds the rowid, the bounding-box columns and any auxiliary columns from the entity.
 
 ```csharp
-db.Table<Region>().Add(new Region
+await db.Table<Region>().AddAsync(new Region
 {
     Id = 1,
     MinX = 0, MaxX = 10,
@@ -87,18 +87,18 @@ db.Table<Region>().Add(new Region
     Label = "downtown",
 });
 
-Region row = db.Table<Region>().First();
+Region row = await db.Table<Region>().FirstAsync();
 row.MaxX = 50;
 row.MaxY = 50;
-db.Table<Region>().Update(row);
+await db.Table<Region>().UpdateAsync(row);
 
-db.Table<Region>().Remove(row);
+await db.Table<Region>().RemoveAsync(row);
 ```
 
 ## Limits
 
 * SQLite allows 1 to 5 dimensions. The framework throws at mapping time when there are more than 5.
-* Every `[RTreeMin]` must have a matching `[RTreeMax]` with the same dimension name, and vice versa.
-* Coordinate columns must be `float`, `double`, or `int` for `Float` storage. Only `int` is accepted under `Int32` storage.
+* Every `[RTreeMin]` must have a matching `[RTreeMax]` with the same dimension name and vice versa.
+* Coordinate columns must be `float`, `double` or `int` for `Float` storage. Only `int` is accepted under `Int32` storage.
 * The rowid column must be `int` or `long`.
 * The same class cannot be both `[RTreeIndex]` and `[FullTextSearch]`.

@@ -1,6 +1,6 @@
 # JSON and JSONB
 
-JSON support is built into every SQLite-provider package. You get two things: type converters that store .NET objects as JSON inside a SQLite column, and method translators that let you call SQLite's built-in JSON functions from LINQ queries. The translators are registered automatically when you build the options.
+JSON support is built into every SQLite-provider package. Type converters store .NET objects as JSON inside a SQLite column. Method translators let you call SQLite's built-in JSON functions from LINQ queries. The translators are registered automatically when you build the options.
 
 ---
 
@@ -16,19 +16,7 @@ When you have a .NET type that does not map to a simple SQLite column, you can s
 
 `SQLiteJsonbConverter<T>` stores the value in a BLOB column using SQLite's built-in `jsonb()` and `json()` functions. JSONB is more compact than text and lets SQLite parse it without scanning for quotes or escape sequences, which can make JSON function calls faster.
 
-> **Platform compatibility.** JSONB support was added in [SQLite 3.45.0](https://sqlite.org/jsonb.html). As of Android 15 (API level 35) the bundled SQLite is 3.44.3, so JSONB requires Android 16 (API level 36) or later. iOS 16 and earlier ship with SQLite 3.39.5 or older, so no listed iOS version includes JSONB support out of the box.
->
-> If you are targeting mobile devices and need JSONB, use `SQLite.Framework.Bundled` or `SQLite.Framework.Cipher` instead of the default `SQLite.Framework` package. Both ship their own SQLite binary and can be updated independently of the OS. With those packages you can use `SQLiteJsonbConverter<T>` on any supported OS version. If you must use the default package on older devices, use `SQLiteJsonConverter<T>` for plain TEXT storage instead.
->
-> When you use `SQLite.Framework` (the OS-bundled flavor), the JSONB types carry `[SupportedOSPlatform("android36.0")]` so the .NET platform compatibility analyzer (CA1416) warns when you target a lower Android API level. In a MAUI or multi-targeted csproj, raise the minimum once your supported floor is high enough:
->
-> ```xml
-> <PropertyGroup>
->     <SupportedOSPlatformVersion Condition="'$(TargetPlatformIdentifier)' == 'android'">36.0</SupportedOSPlatformVersion>
-> </PropertyGroup>
-> ```
->
-> The `SQLite.Framework.Bundled` and `SQLite.Framework.Cipher` packages do not carry the attribute and never trigger the warning.
+> **Platform compatibility.** JSONB needs SQLite 3.45 or newer, which most stock mobile OS builds do not ship yet, so use `SQLite.Framework.Bundled` or `SQLite.Framework.Cipher` to get `SQLiteJsonbConverter<T>` on any device or fall back to `SQLiteJsonConverter<T>` (TEXT) on the default package.
 
 Both converters take a `JsonTypeInfo<T>` from a source-generated `JsonSerializerContext`, which keeps them compatible with Native AOT and trimming.
 
@@ -80,7 +68,8 @@ After that, any model with an `Address` property is handled automatically:
 ```csharp
 public class Contact
 {
-    [PrimaryKey, AutoIncrement]
+    [Key]
+    [AutoIncrement]
     public int Id { get; set; }
 
     public string Name { get; set; } = string.Empty;
@@ -112,7 +101,7 @@ Console.WriteLine(alice.HomeAddress.City); // Springfield
 
 ## JSON functions in queries
 
-SQLite has a set of built-in JSON functions such as `json_extract`, `json_set`, and `json_valid`. The framework exposes these through the `SQLiteJsonFunctions` static class.
+SQLite has a set of built-in JSON functions such as `json_extract`, `json_set` and `json_valid`. The framework exposes these through the `SQLiteJsonFunctions` static class.
 
 ### Available functions
 
@@ -162,11 +151,11 @@ var valid = await db.Table<Log>()
 
 ## Collection methods
 
-When you store a `List<T>` or `T[]` as JSON, the framework also routes many standard LINQ, `List<T>`, and `Array` methods to SQL using `json_each()` and other SQLite JSON functions. Everything runs on the database, not in memory.
+When you store a `List<T>` or `T[]` as JSON, the framework also routes many standard LINQ, `List<T>` and `Array` methods to SQL using `json_each()` and other SQLite JSON functions. Everything runs on the database, not in memory.
 
 ### Supported LINQ methods (Enumerable)
 
-**Scalar results (no predicate):**
+**Scalar results (no predicate)**
 
 | Method | What it does |
 |---|---|
@@ -174,12 +163,12 @@ When you store a `List<T>` or `T[]` as JSON, the framework also routes many stan
 | `Count()` | Number of elements |
 | `First()` / `FirstOrDefault()` | First element |
 | `Last()` / `LastOrDefault()` | Last element |
-| `Single()` / `SingleOrDefault()` | The only element, or null if there is not exactly one |
+| `Single()` / `SingleOrDefault()` | The only element or null if there is not exactly one |
 | `ElementAt(i)` | Element at the given index |
 | `Min()` / `Max()` | Smallest or largest element |
 | `Sum()` / `Average()` | Sum or average of numeric elements |
 
-**Scalar results (with predicate):**
+**Scalar results (with predicate)**
 
 | Method | What it does |
 |---|---|
@@ -190,7 +179,7 @@ When you store a `List<T>` or `T[]` as JSON, the framework also routes many stan
 | `Last(x => ...)` / `LastOrDefault(x => ...)` | Last matching element |
 | `Single(x => ...)` / `SingleOrDefault(x => ...)` | The only matching element |
 
-**Aggregate with selector:**
+**Aggregate with selector**
 
 | Method | What it does |
 |---|---|
@@ -199,7 +188,7 @@ When you store a `List<T>` or `T[]` as JSON, the framework also routes many stan
 | `Sum(x => x.Prop)` | Sum of a numeric property |
 | `Average(x => x.Prop)` | Average of a numeric property |
 
-**Collection results:**
+**Collection results**
 
 | Method | What it does |
 |---|---|
@@ -225,29 +214,29 @@ When you store a `List<T>` or `T[]` as JSON, the framework also routes many stan
 | Method | What it does |
 |---|---|
 | `Contains(item)` | True if the list contains the item |
-| `IndexOf(item)` | Index of the first occurrence, or -1 |
-| `LastIndexOf(item)` | Index of the last occurrence, or -1 |
+| `IndexOf(item)` | Index of the first occurrence or -1 |
+| `LastIndexOf(item)` | Index of the last occurrence or -1 |
 | `GetRange(index, count)` | A sub-list starting at the given index |
 | `Exists(x => ...)` | True if any element matches the predicate |
 | `Find(x => ...)` | First element matching the predicate |
 | `FindAll(x => ...)` | All elements matching the predicate |
-| `FindIndex(x => ...)` | Index of the first match, or -1 |
+| `FindIndex(x => ...)` | Index of the first match or -1 |
 | `FindLast(x => ...)` | Last element matching the predicate |
-| `FindLastIndex(x => ...)` | Index of the last match, or -1 |
+| `FindLastIndex(x => ...)` | Index of the last match or -1 |
 | `TrueForAll(x => ...)` | True if every element matches |
 
 ### Supported Array methods
 
 | Method | What it does |
 |---|---|
-| `Array.IndexOf(arr, item)` | Index of the first occurrence, or -1 |
-| `Array.LastIndexOf(arr, item)` | Index of the last occurrence, or -1 |
+| `Array.IndexOf(arr, item)` | Index of the first occurrence or -1 |
+| `Array.LastIndexOf(arr, item)` | Index of the last occurrence or -1 |
 | `Array.Exists(arr, x => ...)` | True if any element matches |
 | `Array.Find(arr, x => ...)` | First matching element |
 | `Array.FindAll(arr, x => ...)` | All matching elements |
-| `Array.FindIndex(arr, x => ...)` | Index of the first match, or -1 |
+| `Array.FindIndex(arr, x => ...)` | Index of the first match or -1 |
 | `Array.FindLast(arr, x => ...)` | Last matching element |
-| `Array.FindLastIndex(arr, x => ...)` | Index of the last match, or -1 |
+| `Array.FindLastIndex(arr, x => ...)` | Index of the last match or -1 |
 | `Array.TrueForAll(arr, x => ...)` | True if every element matches |
 | `Array.ConvertAll(arr, x => ...)` | Project each element |
 
@@ -255,104 +244,104 @@ When you store a `List<T>` or `T[]` as JSON, the framework also routes many stan
 
 ```csharp
 // simple list queries
-bool hasTag = db.Table<Product>()
+bool hasTag = await db.Table<Product>()
     .Where(p => p.Tags.Contains("electronics"))
-    .Any();
+    .AnyAsync();
 
-int tagCount = db.Table<Product>()
+int tagCount = await db.Table<Product>()
     .Select(p => p.Tags.Count())
-    .First();
+    .FirstAsync();
 
 // predicate on simple types
-List<Product> filtered = db.Table<Product>()
+List<Product> filtered = await db.Table<Product>()
     .Where(p => p.Tags.Any(t => t.StartsWith("elec")))
-    .ToList();
+    .ToListAsync();
 
 // predicate on complex types
-List<Order> orders = db.Table<Order>()
+List<Order> orders = await db.Table<Order>()
     .Where(o => o.Items.Any(i => i.Price > 100 && i.Category == "Books"))
-    .ToList();
+    .ToListAsync();
 
 // nested property access works too
-bool hasLocal = db.Table<Company>()
+bool hasLocal = await db.Table<Company>()
     .Select(c => c.Offices.Any(o => o.Address.City == "Springfield"))
-    .First();
+    .FirstAsync();
 
 // aggregate with selector
-decimal maxPrice = db.Table<Order>()
+decimal maxPrice = await db.Table<Order>()
     .Select(o => o.Items.Max(i => i.Price))
-    .First();
+    .FirstAsync();
 
 // collection results
-List<string> sorted = db.Table<Product>()
+List<string> sorted = await db.Table<Product>()
     .Select(p => p.Tags.OrderBy(t => t).Take(3))
-    .First();
+    .FirstAsync();
 
 // chaining works, methods are combined into a single SQL subquery
-string firstSorted = db.Table<Product>()
+string firstSorted = await db.Table<Product>()
     .Select(p => p.Tags.OrderBy(t => t).First())
-    .First();
+    .FirstAsync();
 
 // secondary sorting with ThenBy
-string result = db.Table<Order>()
+string result = await db.Table<Order>()
     .Select(o => o.Items
         .OrderBy(i => i.Category)
         .ThenByDescending(i => i.Price)
         .First().Name)
-    .First();
+    .FirstAsync();
 
 // multiple chained operations become one query
-int count = db.Table<Product>()
+int count = await db.Table<Product>()
     .Select(p => p.Tags
         .Where(t => t.Length > 3)
         .OrderBy(t => t)
         .Count())
-    .First();
+    .FirstAsync();
 
 // flatten nested collections with SelectMany
-List<string> allTags = db.Table<Company>()
+List<string> allTags = await db.Table<Company>()
     .Select(c => c.Departments.SelectMany(d => d.Tags))
-    .First();
+    .FirstAsync();
 
 // group by and count
-int distinctGroups = db.Table<Product>()
+int distinctGroups = await db.Table<Product>()
     .Select(p => p.Tags.GroupBy(t => t).Count())
-    .First();
+    .FirstAsync();
 ```
 
 ### Property access on JSON columns
 
-When you access a property on a JSON-stored object, the framework translates it to `json_extract`. This works in `Where`, `Select`, `OrderBy`, and anywhere else you use a property:
+When you access a property on a JSON-stored object, the framework translates it to `json_extract`. This works in `Where`, `Select`, `OrderBy` and anywhere else you use a property:
 
 ```csharp
 // property access on a single JSON object
-string city = db.Table<Contact>()
+string city = await db.Table<Contact>()
     .Select(c => c.HomeAddress.City)
-    .First();
-// SQL: SELECT json_extract(t0.HomeAddress, '$.City') ...
+    .FirstAsync();
+// SQL: SELECT json_extract(t0."HomeAddress", '$.City') ...
 
 // property access on the result of a collection method
-string street = db.Table<Order>()
+string street = await db.Table<Order>()
     .Select(o => o.Items.First(i => i.Price > 50).Name)
-    .First();
+    .FirstAsync();
 ```
 
 ### Method chaining
 
 When you chain two or more methods on a JSON collection, they are combined into a single SQL subquery instead of nesting multiple subqueries. For example, `.Where(...).OrderBy(...).Take(n)` produces one `SELECT ... FROM json_each(...) WHERE ... ORDER BY ... LIMIT n` query.
 
-This also means that combinations like `.Where(...).Count()`, `.OrderBy(...).ThenBy(...).First()`, and `.GroupBy(...).Count()` all work and produce clean SQL.
+This also means that combinations like `.Where(...).Count()`, `.OrderBy(...).ThenBy(...).First()` and `.GroupBy(...).Count()` all work and produce clean SQL.
 
 ### What is not supported
 
 These patterns are not translated to SQL and will either fall back to client-side evaluation or throw an error:
 
-- **Predicate overloads with start index or count.** `FindIndex(int startIndex, Predicate<T>)` and similar overloads that take a start index are not supported. Only the single-predicate overloads work.
-- **`OrderBy` / `OrderByDescending` as the final result in a Select.** The C# return type is `IOrderedEnumerable<T>`, which cannot be deserialized back to `List<T>`. Chain another method after it instead, like `.First()` or `.Take(n)`.
-- **`List<T>.Reverse()` in a Select.** The C# compiler picks the void instance method over the LINQ extension. Use `Enumerable.Reverse(list)` with the static call syntax instead.
-- **`Zip`.** This is not supported.
-- **`GroupBy` with result selector.** `GroupBy(x => x.Key, (key, group) => ...)` with a result selector is not supported yet. You can use `GroupBy(x => x.Key).Count()` and similar aggregations.
-- **Predicate methods that return complex objects directly.** `Find(x => ...)` and `First(x => ...)` return the raw JSON value from the database. If you access a property on the result (like `.Street`), it works. If you try to return the whole object, you get the JSON string, not the deserialized object.
+- `FindIndex(int startIndex, Predicate<T>)` and similar predicate overloads that take a start index or count are not supported. Only the single-predicate overloads work.
+- `OrderBy` / `OrderByDescending` as the final result in a Select gives the C# return type `IOrderedEnumerable<T>`, which cannot be deserialized back to `List<T>`. Chain another method after it instead, like `.First()` or `.Take(n)`.
+- `List<T>.Reverse()` in a Select binds to the void instance method instead of the LINQ extension. Use `Enumerable.Reverse(list)` with the static call syntax instead.
+- `Zip` is not supported.
+- `GroupBy(x => x.Key, (key, group) => ...)` with a result selector is not supported yet. You can use `GroupBy(x => x.Key).Count()` and similar aggregations.
+- `Find(x => ...)` and `First(x => ...)` return the raw JSON value from the database. If you access a property on the result (like `.Street`), it works. If you try to return the whole object, you get the JSON string, not the deserialized object.
 
 ---
 

@@ -1,6 +1,6 @@
 # Raw SQL
 
-`FromSql` lets you write a SQL query by hand and get back a typed result. Use it when the LINQ API does not cover what you need.
+`FromSql` lets you write a SQL query by hand and get back a typed result.
 
 ## Basic Query
 
@@ -48,7 +48,7 @@ var summaries = await db.FromSql<BookSummary>(
 
 ## Chain LINQ After FromSql
 
-You can chain `Where`, `OrderBy`, `Take`, and other LINQ methods after `FromSql`. They run as part of the same query.
+You can chain `Where`, `OrderBy`, `Take` and other LINQ methods after `FromSql`. They run as part of the same query.
 
 ```csharp
 var results = await db.FromSql<Book>("SELECT * FROM Books")
@@ -78,22 +78,24 @@ var results = await books.FromSql(
 catch (SQLiteException ex)
 {
     Console.WriteLine(ex.Message); // no such column: b0.Price
-    Console.WriteLine(ex.Sql);     // SELECT b0.Id AS "Id", b0.Title AS "Title", b0.Price AS "Price" ...
+    Console.WriteLine(ex.Sql);     // SELECT b0."Id" AS "Id", b0."Title" AS "Title", b0."Price" AS "Price" ...
 }
 ```
 
-To avoid this, either select all the columns the type needs, [project into a narrower type](#project-into-a-different-type) that only declares the columns your query returns, or use the [direct query methods](#direct-query-methods) which do not wrap your SQL in a subquery and leave unselected properties at their default values.
+To avoid this, either select all the columns the type needs, [project into a narrower type](#project-into-a-different-type) that only declares the columns your query returns or use the [direct query methods](#direct-query-methods) which do not wrap your SQL in a subquery and leave unselected properties at their default values.
 
 ## Direct Query Methods
 
 For cases where you just want to run SQL and get results back without the subquery wrapping that `FromSql` adds, you can use the `Query` family of methods. Write SQL, pass parameters, get typed results.
+
+The query methods accept one statement. SQL with more than one statement throws, since only the first one could run. Use `Execute` for multi-statement batches.
 
 ### Parameters
 
 Pass parameters as an anonymous object:
 
 ```csharp
-var books = db.Query<BookSummary>(
+var books = await db.QueryAsync<BookSummary>(
     "SELECT BookTitle AS Title, BookPrice AS Price FROM Books WHERE BookPrice < @price",
     new { price = 30.0 }
 );
@@ -102,7 +104,7 @@ var books = db.Query<BookSummary>(
 Or pass explicit `SQLiteParameter` objects:
 
 ```csharp
-var books = db.Query<BookSummary>(
+var books = await db.QueryAsync<BookSummary>(
     "SELECT BookTitle AS Title, BookPrice AS Price FROM Books WHERE BookAuthorId = @authorId AND BookPrice < @price",
     new SQLiteParameter { Name = "@authorId", Value = 5 },
     new SQLiteParameter { Name = "@price", Value = 30.0 }
@@ -111,10 +113,10 @@ var books = db.Query<BookSummary>(
 
 ### Dictionary Rows
 
-Pass `Dictionary<string, object?>` (or `Dictionary<string, object>`) as the type to get each row as a column-name to value map. Values come back in their SQLite native form: `long` for INTEGER, `double` for REAL, `string` for TEXT, `byte[]` for BLOB, `null` for NULL.
+Pass `Dictionary<string, object?>` (or `Dictionary<string, object>`) as the type to get each row as a column-name to value map. Values come back in their SQLite native form. INTEGER comes back as `long`, REAL as `double`, TEXT as `string`, BLOB as `byte[]` and NULL as `null`.
 
 ```csharp
-List<Dictionary<string, object?>> rows = db.Query<Dictionary<string, object?>>(
+List<Dictionary<string, object?>> rows = await db.QueryAsync<Dictionary<string, object?>>(
     "SELECT Id, Name FROM Books");
 
 // Same shape on a raw SQLiteCommand
@@ -123,7 +125,7 @@ var moreRows = db.CreateCommand("SELECT * FROM Books", [])
     .ToList();
 ```
 
-Use this when the schema is dynamic or you do not want to declare a type.
+This returns each row as a `Dictionary<string, object?>` keyed by column name, with no declared type.
 
 ### Column Mapping
 
@@ -131,7 +133,7 @@ Use this when the schema is dynamic or you do not want to declare a type.
 
 ```csharp
 // BookTitle is the column name, Title is the property name
-var books = db.Query<BookSummary>(
+var books = await db.QueryAsync<BookSummary>(
     "SELECT BookTitle AS Title, BookPrice AS Price FROM Books"
 );
 ```
@@ -150,10 +152,8 @@ var books = db.Query<BookSummary>(
 | `ExecuteScalar<T>(sql, params)` | First column of the first row, null if no rows |
 | `Execute(sql, params)` | Number of rows affected |
 
-All methods have async versions: `QueryAsync`, `QueryFirstAsync`, `QueryFirstOrDefaultAsync`, `QuerySingleAsync`, `QuerySingleOrDefaultAsync`, `ExecuteScalarAsync`, `ExecuteAsync`.
-
 ```csharp
-int count = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Books")!;
+int count = (await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Books"))!;
 
 int affected = await db.ExecuteAsync(
     "DELETE FROM Books WHERE BookAuthorId = @authorId",
@@ -163,7 +163,7 @@ int affected = await db.ExecuteAsync(
 
 ## Inspecting Generated SQL
 
-Use `ToSql()` to see what SQL a LINQ query produces. Useful for debugging.
+`ToSql()` returns the SQL a LINQ query produces.
 
 ```csharp
 string sql = db.Table<Book>()

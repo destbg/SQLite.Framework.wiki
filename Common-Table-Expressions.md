@@ -1,6 +1,6 @@
 # Common Table Expressions
 
-Common Table Expressions (CTEs) let you create a subquery and refer to it later in the same statement. SQLite supports two forms: non-recursive (`WITH`) and recursive (`WITH RECURSIVE`).
+Common Table Expressions (CTEs) let you create a subquery and refer to it later in the same statement. SQLite supports two forms, non-recursive (`WITH`) and recursive (`WITH RECURSIVE`).
 
 ## Non-recursive CTE
 
@@ -10,28 +10,28 @@ Use `With` to define a CTE from any LINQ query:
 SQLiteCte<Book> expensiveBooks = db.With(() =>
     db.Table<Book>().Where(b => b.Price > 30));
 
-List<Book> results = (from b in expensiveBooks select b).ToList();
+List<Book> results = await (from b in expensiveBooks select b).ToListAsync();
 ```
 
 Generated SQL:
 
 ```sql
 WITH cte0 AS (
-    SELECT b1.BookId AS "Id",
-       b1.BookTitle AS "Title",
-       b1.BookAuthorId AS "AuthorId",
-       b1.BookPrice AS "Price"
+    SELECT b1."BookId" AS "Id",
+       b1."BookTitle" AS "Title",
+       b1."BookAuthorId" AS "AuthorId",
+       b1."BookPrice" AS "Price"
     FROM "Books" AS b1
-    WHERE b1.BookPrice > @p0
+    WHERE b1."BookPrice" > @p0
 )
-SELECT b0.Id AS "Id",
-       b0.Title AS "Title",
-       b0.AuthorId AS "AuthorId",
-       b0.Price AS "Price"
+SELECT b0."Id" AS "Id",
+       b0."Title" AS "Title",
+       b0."AuthorId" AS "AuthorId",
+       b0."Price" AS "Price"
 FROM cte0 AS b0
 ```
 
-The CTE body can be any queryable expression including `Where`, `Select`, `OrderBy`, joins, and set operations.
+The CTE body can be any queryable expression including `Where`, `Select`, `OrderBy`, joins and set operations.
 
 ## Materialization hint
 
@@ -53,11 +53,11 @@ A CTE can be used on either side of a join:
 SQLiteCte<Book> cheapBooks = db.With(() =>
     db.Table<Book>().Where(b => b.Price < 20));
 
-var results = (
+var results = await (
     from b in cheapBooks
     join a in db.Table<Author>() on b.AuthorId equals a.Id
     select new { b.Title, AuthorName = a.Name }
-).ToList();
+).ToListAsync();
 ```
 
 ## Values
@@ -69,6 +69,16 @@ IQueryable<Seed> seed = db.Values(new Seed { X = 0, Label = "start" });
 ```
 
 This generates `(SELECT @p0 AS "X", @p1 AS "Label") AS s0` as the FROM clause.
+
+Use `ValuesRange` to lift an in-memory list into a query without a temporary table. Each item becomes one row, so you can join or filter against it. An empty list yields no rows.
+
+```csharp
+var ids = new[] { 1, 2, 3 };
+var titles = await (
+    from id in db.ValuesRange(ids)
+    join book in db.Table<Book>() on id equals book.Id
+    select book.Title).ToListAsync();
+```
 
 ## Recursive CTEs
 
@@ -83,7 +93,7 @@ SQLiteCte<Cnt> counter = db.WithRecursive<Cnt>(self =>
     db.Values(new Cnt { X = 1 })
       .Concat(from c in self where c.X < 10 select new Cnt { X = c.X + 1 }));
 
-List<Cnt> rows = (from c in counter select c).ToList();
+List<Cnt> rows = await (from c in counter select c).ToListAsync();
 // rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 ```
 
@@ -92,15 +102,15 @@ Generated SQL:
 ```sql
 WITH RECURSIVE cte0 AS (
     SELECT c1."X" AS "X"
-    FROM (SELECT @p1 AS "X") AS c1
+    FROM (SELECT column1 AS "X" FROM (VALUES (@p1))) AS c1
     UNION ALL
-        SELECT (c2.X + @p3) AS "X"
+        SELECT (c2."X" + @p3) AS "X"
     FROM cte0 AS c2
-    WHERE c2.X < @p2
+    WHERE c2."X" < @p2
 )
-SELECT c0.X AS "X"
+SELECT c0."X" AS "X"
 FROM cte0 AS c0
-ORDER BY c0.X ASC
+ORDER BY c0."X" ASC
 ```
 
 ### Fibonacci sequence
@@ -114,7 +124,7 @@ SQLiteCte<Fib> fib = db.WithRecursive<Fib>(self =>
     db.Values(new Fib { A = 0, B = 1 })
       .Concat(from f in self where f.B < 100 select new Fib { A = f.B, B = f.A + f.B }));
 
-List<Fib> results = (from f in fib select f).ToList();
+List<Fib> results = await (from f in fib select f).ToListAsync();
 // results[0] = { A = 0, B = 1 }
 // results[11] = { A = 89, B = 144 }
 ```
@@ -127,13 +137,13 @@ WITH RECURSIVE cte0 AS (
        f1."B" AS "B"
     FROM (SELECT @p2 AS "A", @p3 AS "B") AS f1
     UNION ALL
-        SELECT f2.B AS "A",
-       (f2.A + f2.B) AS "B"
+        SELECT f2."B" AS "A",
+       (f2."A" + f2."B") AS "B"
     FROM cte0 AS f2
-    WHERE f2.B < @p4
+    WHERE f2."B" < @p4
 )
-SELECT f0.A AS "A",
-       f0.B AS "B"
+SELECT f0."A" AS "A",
+       f0."B" AS "B"
 FROM cte0 AS f0
 ```
 
@@ -152,32 +162,32 @@ SQLiteCte<OrgLevel> hierarchy = db.WithRecursive<OrgLevel>(self =>
             join p in self on o.Boss equals p.Name
             select new OrgLevel { Name = o.Name, Level = p.Level + 1 }));
 
-List<OrgLevel> result = (from n in hierarchy orderby n.Level, n.Name select n).ToList();
+List<OrgLevel> result = await (from n in hierarchy orderby n.Level, n.Name select n).ToListAsync();
 ```
 
 Generated SQL:
 
 ```sql
 WITH RECURSIVE cte0 AS (
-        SELECT o2.Name AS "Name",
-       o2.Boss AS "Boss"
+        SELECT o2."Name" AS "Name",
+       o2."Boss" AS "Boss"
         FROM "Org" AS o2
 ),
 cte1 AS (
-    SELECT o1.Name AS "Name",
+    SELECT o1."Name" AS "Name",
        @p1 AS "Level"
     FROM cte0 AS o1
-    WHERE o1.Boss IS NULL
+    WHERE o1."Boss" IS NULL
     UNION ALL
-        SELECT o3.Name AS "Name",
-       (o4.Level + @p2) AS "Level"
+        SELECT o3."Name" AS "Name",
+       (o4."Level" + @p2) AS "Level"
     FROM cte0 AS o3
-    JOIN cte1 AS o4 ON o3.Boss = o4.Name
+    JOIN cte1 AS o4 ON o3."Boss" = o4."Name"
 )
-SELECT o0.Name AS "Name",
-       o0.Level AS "Level"
+SELECT o0."Name" AS "Name",
+       o0."Level" AS "Level"
 FROM cte1 AS o0
-ORDER BY o0.Level ASC, o0.Name ASC
+ORDER BY o0."Level" ASC, o0."Name" ASC
 ```
 
 ### Works-for-Alice (UNION deduplication)
@@ -194,33 +204,33 @@ SQLiteCte<WorksFor> worksFor = db.WithRecursive<WorksFor>(self =>
            join w in self on o.Boss equals w.Name
            select new WorksFor { Name = o.Name }));
 
-List<WorksFor> result = (from w in worksFor select w).ToList();
+List<WorksFor> result = await (from w in worksFor select w).ToListAsync();
 ```
 
 Generated SQL:
 
 ```sql
 WITH RECURSIVE cte0 AS (
-        SELECT o2.Name AS "Name",
-       o2.Boss AS "Boss"
+        SELECT o2."Name" AS "Name",
+       o2."Boss" AS "Boss"
         FROM "Org" AS o2
 ),
 cte1 AS (
-    SELECT o1.Name AS "Name"
+    SELECT o1."Name" AS "Name"
     FROM cte0 AS o1
-    WHERE o1.Name = @p0
+    WHERE o1."Name" = @p0
     UNION
-        SELECT o3.Name AS "Name"
+        SELECT o3."Name" AS "Name"
     FROM cte0 AS o3
-    JOIN cte1 AS w1 ON o3.Boss = w1.Name
+    JOIN cte1 AS w1 ON o3."Boss" = w1."Name"
 )
-SELECT w0.Name AS "Name"
+SELECT w0."Name" AS "Name"
 FROM cte1 AS w0
 ```
 
 ### Sudoku solver
 
-This example is taken directly from the [SQLite WITH documentation](https://sqlite.org/lang_with.html). It solves a Sudoku puzzle entirely in SQL using three CTEs: one for the input grid, one to enumerate digits 1 to 9, and one recursive CTE that fills in blanks one at a time using `NOT EXISTS` to check row, column, and box constraints.
+This example is taken directly from the [SQLite WITH documentation](https://sqlite.org/lang_with.html). It solves a Sudoku puzzle entirely in SQL using three CTEs. One is for the input grid, one enumerates digits 1 to 9 and one is a recursive CTE that fills in blanks one at a time using `NOT EXISTS` to check row, column and box constraints.
 
 The puzzle string is 81 characters where `.` marks an empty cell.
 
@@ -255,7 +265,7 @@ SQLiteCte<SudX> x = db.WithRecursive<SudX>(self =>
         }
     ));
 
-string solution = (from xr in x where xr.Ind == 0 select xr.S).First();
+string solution = await (from xr in x where xr.Ind == 0 select xr.S).FirstAsync();
 // solution = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
 ```
 
@@ -278,5 +288,5 @@ SQLiteCte<Category> tree = db.WithRecursive<Category>(self =>
           join p in self on c.ParentId equals p.Id
           select c));
 
-List<Category> allNodes = (from c in tree select c).ToList();
+List<Category> allNodes = await (from c in tree select c).ToListAsync();
 ```

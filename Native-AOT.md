@@ -1,10 +1,10 @@
 # Native AOT
 
-Native AOT compiles your application into a standalone native binary ahead of time, rather than running through the .NET runtime at startup. The result is faster startup, lower memory use, and no JIT overhead. SQLite.Framework supports Native AOT publishing with a small amount of setup.
+Native AOT compiles your application into a standalone native binary ahead of time, rather than running through the .NET runtime at startup. The result is faster startup, lower memory use and no JIT overhead. SQLite.Framework doesn't generate code at runtime, so the library itself is AOT-compatible. The setup below is mostly about keeping the trimmer happy on your own types.
 
 ## Use the source generator
 
-For AOT builds, add the `SQLite.Framework.SourceGenerator` package and call `UseGeneratedMaterializers` on your options builder. The generator writes the code that turns SQLite rows into .NET objects at build time, so the trimmer can see every public type used in a `Select` and no reflection is needed for those. Private types and private methods still go through a small amount of reflection. See the [Source Generator](Source%20Generator.md) page for the full setup.
+For AOT builds, add the `SQLite.Framework.SourceGenerator` package and call `UseGeneratedMaterializers` on your options builder. The generator writes the code that turns SQLite rows into .NET objects at build time, so the trimmer can see every public type used in a `Select`. Private types and private methods still go through reflection at runtime. See the [Source Generator](Source%20Generator) page for the full setup.
 
 ```csharp
 using SQLite.Framework.Generated;
@@ -31,7 +31,7 @@ Enable AOT in your `.csproj` file:
 
 ## Preserve built-in types
 
-The AOT trimmer removes code it thinks is unused. SQLite.Framework uses reflection to read and write columns for built-in types like `int`, `string`, `DateTime`, and so on. You need to tell the trimmer to keep all of that code.
+The AOT trimmer removes code it thinks is unused. SQLite.Framework uses reflection to read and write columns for built-in types like `int`, `string`, `DateTime` and so on. You need to tell the trimmer to keep all of that code.
 
 Add a `TrimmerRootDescriptor.xml` file to your project and reference it from the `.csproj`:
 
@@ -70,7 +70,7 @@ The descriptor should preserve every type that can appear as a column value:
 </linker>
 ```
 
-This covers all the types listed in [Data Types](Data%20Types.md). If you only use a subset of them you can trim this list down, but keeping all of them is safe and simple.
+This covers all the types listed in [Data Types](Data%20Types). If you only use a subset of them you can trim this list down, but keeping all of them is safe and simple.
 
 ## LINQ queries with anonymous types
 
@@ -79,9 +79,9 @@ When you write a query that projects into an anonymous type or uses object initi
 For example:
 
 ```csharp
-var result = db.Table<Product>()
+var result = await db.Table<Product>()
     .Select(p => new { p.Id, p.Name })
-    .ToList();
+    .ToListAsync();
 ```
 
 Because the types involved are directly referenced in your code, the trimmer will not actually remove them, so the warning is safe to suppress. Add `[UnconditionalSuppressMessage]` to any method that contains queries like this:
@@ -91,11 +91,11 @@ using System.Diagnostics.CodeAnalysis;
 
 [UnconditionalSuppressMessage("AOT", "IL2026",
     Justification = "All types used in expression trees are referenced directly and will not be trimmed.")]
-private static void MyQueryMethod(SQLiteDatabase db)
+private static async Task MyQueryMethod(SQLiteDatabase db)
 {
-    var result = db.Table<Product>()
+    var result = await db.Table<Product>()
         .Select(p => new { p.Id, p.Name })
-        .ToList();
+        .ToListAsync();
 }
 ```
 

@@ -1,24 +1,20 @@
 # Full Text Search
 
-SQLite has a built-in full-text search engine called [FTS5](https://www.sqlite.org/fts5.html). The framework wraps it so you can declare an FTS table as a normal class, query it with LINQ, and get ranked results.
+SQLite has a built-in full-text search engine called [FTS5](https://www.sqlite.org/fts5.html). The framework wraps it so you can declare an FTS table as a normal class, query it with LINQ and get ranked results.
 
 ## Requirements
 
-FTS5 needs **SQLite 3.9.0 or newer**. On mobile that means:
+FTS5 needs **SQLite 3.9.0 or newer**. Only iOS is affected, it needs **iOS 10 or newer**. Android always satisfies it because the package bundles its own SQLite there.
 
-- **iOS 10 or newer.**
-- **Android 7 Nougat or newer (API level 24).**
-
-In a MAUI or multi-targeted csproj, set the minimum platform version per target so the .NET platform compatibility analyzer (CA1416) stops warning:
+In a MAUI or multi-targeted csproj, set the minimum iOS version so the .NET platform compatibility analyzer (CA1416) stops warning:
 
 ```xml
 <PropertyGroup>
-    <SupportedOSPlatformVersion Condition="'$(TargetPlatformIdentifier)' == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(TargetPlatformIdentifier)' == 'ios'">10.0</SupportedOSPlatformVersion>
 </PropertyGroup>
 ```
 
-If you target older platforms, install [`SQLite.Framework.Bundled`](Home) instead. It ships its own recent SQLite and skips the OS version check entirely.
+If you target older iOS, install [`SQLite.Framework.Bundled`](Home) instead. It ships its own recent SQLite and skips the OS version check entirely.
 
 > The `trigram` tokenizer needs SQLite 3.34 or newer. The other tokenizers (`unicode61`, `porter`, `ascii`, custom) work on every supported SQLite version.
 
@@ -47,20 +43,20 @@ public class ArticleSearch
 }
 ```
 
-`Weight` controls the BM25 score: matches in `Title` count ten times more than matches in `Body`.
+`Weight` controls the BM25 score. Matches in `Title` count ten times more than matches in `Body`.
 
 Create the table the normal way:
 
 ```csharp
-db.Table<Article>().Schema.CreateTable();
-db.Table<ArticleSearch>().Schema.CreateTable();
+await db.Table<Article>().Schema.CreateTableAsync();
+await db.Table<ArticleSearch>().Schema.CreateTableAsync();
 ```
 
 ## Content modes
 
 `ContentMode` decides where the indexed values come from.
 
-| Mode | When to use |
+| Mode | What it does |
 |---|---|
 | `Internal` (default) | The FTS table stores the values. You insert into the FTS table directly. |
 | `External` | The FTS table reads values from a normal table. Set `ContentTable = typeof(...)`. The source's `[Key]` property is the row id link. |
@@ -70,9 +66,11 @@ For `External`, the framework reuses the source table's `[Key]` for `content_row
 
 ## Auto-sync triggers
 
-With `External`, every write to the source table needs a matching write to the FTS table. The framework can wire that up for you. Set `AutoSync = FtsAutoSync.Triggers` on the attribute and .Table<T>().Schema.CreateTable()` will create the standard FTS5 sync triggers (insert, update, delete) on the source table.
+With `External`, every write to the source table needs a matching write to the FTS table. The framework can wire that up for you. Set `AutoSync = FtsAutoSync.Triggers` on the attribute and `db.Table<T>().Schema.CreateTable()` will create the standard FTS5 sync triggers (insert, update, delete) on the source table.
 
 The default is `FtsAutoSync.Manual`, where you write to the FTS table yourself.
+
+When the FTS declaration changes after the table shipped, for example a new indexed column or a different tokenizer, rebuild the table with the `RebuildFullTextSearch` step in a [migration](Migrations). It recreates the table with its triggers and refills the index from the content table.
 
 ## Tokenizers
 
@@ -99,7 +97,7 @@ public class CustomSearch { ... }
 |---|---|
 | `Unicode61Tokenizer` | The default. Splits on Unicode word boundaries. Folds case. Optionally strips diacritics. |
 | `PorterTokenizer` | Wraps another tokenizer with the Porter English stemmer. "running" matches "ran" and "runs". |
-| `TrigramTokenizer` | Indexes 3-character substrings, so "sqli" matches "sqlite". Good for code or substring search. Larger index. |
+| `TrigramTokenizer` | Indexes 3-character substrings, so "sqli" matches "sqlite". Larger index. |
 | `AsciiTokenizer` | Faster than `unicode61` but only handles ASCII. |
 | `CustomTokenizer` | Use a tokenizer you registered through SQLite's C API. |
 
@@ -110,25 +108,25 @@ Match is a marker method that lives on `SQLiteFunctions`. It works inside `Where
 ### String form
 
 ```csharp
-List<ArticleSearch> hits = db.Table<ArticleSearch>()
-    .Where(a => SQLiteFunctions.Match(a, "native AND aot"))
-    .ToList();
+List<ArticleSearch> hits = await db.Table<ArticleSearch>()
+    .Where(a => SQLiteFTS5Functions.Match(a, "native AND aot"))
+    .ToListAsync();
 ```
 
-The string is the raw FTS5 query, see the [FTS5 query syntax](https://www.sqlite.org/fts5.html#full_text_query_syntax) docs.
+The string is the raw FTS5 query. See the [FTS5 query syntax](https://www.sqlite.org/fts5.html#full_text_query_syntax) docs.
 
 ### Builder form
 
-If you do not want to write FTS5 syntax by hand, pass a lambda. The lambda receives a builder `f` with `Term`, `Phrase`, `Prefix`, `Near`, and `Column` methods, combined with the standard C# operators `&&`, `||`, and `!`.
+If you do not want to write FTS5 syntax by hand, pass a lambda. The lambda receives a builder `f` with `Term`, `Phrase`, `Prefix`, `Near` and `Column` methods, combined with the standard C# operators `&&`, `||` and `!`.
 
 ```csharp
-.Where(a => SQLiteFunctions.Match(a, f => f.Term("native") && f.Term("aot")))
+.Where(a => SQLiteFTS5Functions.Match(a, f => f.Term("native") && f.Term("aot")))
 
-.Where(a => SQLiteFunctions.Match(a, f => f.Phrase("native aot")))
+.Where(a => SQLiteFTS5Functions.Match(a, f => f.Phrase("native aot")))
 
-.Where(a => SQLiteFunctions.Match(a, f => f.Prefix("nativ")))
+.Where(a => SQLiteFTS5Functions.Match(a, f => f.Prefix("nativ")))
 
-.Where(a => SQLiteFunctions.Match(a, f => f.Near(2, "ahead", "time")))
+.Where(a => SQLiteFTS5Functions.Match(a, f => f.Near(2, "ahead", "time")))
 ```
 
 ### Searching one column
@@ -136,28 +134,28 @@ If you do not want to write FTS5 syntax by hand, pass a lambda. The lambda recei
 Pass a property reference instead of the entity. The translator emits a column-scoped match.
 
 ```csharp
-.Where(a => SQLiteFunctions.Match(a.Title, "native"))
+.Where(a => SQLiteFTS5Functions.Match(a.Title, "native"))
 
-.Where(a => SQLiteFunctions.Match(a.Title, f => f.Prefix("nativ")))
+.Where(a => SQLiteFTS5Functions.Match(a.Title, f => f.Prefix("nativ")))
 ```
 
 To mix a column scope with other terms, use `f.Column` inside the builder lambda:
 
 ```csharp
-.Where(a => SQLiteFunctions.Match(a,
+.Where(a => SQLiteFTS5Functions.Match(a,
     f => f.Column(a.Title, f.Prefix("aot")) || f.Term("trim")))
 ```
 
 ## Ranking
 
-`SQLiteFunctions.Rank(entity)` returns the BM25 score of the row. Use it inside `OrderBy`. The per-column weights from `[FullTextIndexed(Weight = ...)]` are applied automatically.
+`SQLiteFTS5Functions.Rank(entity)` returns the BM25 score of the row. Use it inside `OrderBy`. The per-column weights from `[FullTextIndexed(Weight = ...)]` are applied automatically.
 
 ```csharp
-db.Table<ArticleSearch>()
-    .Where(a => SQLiteFunctions.Match(a, "native"))
-    .OrderBy(a => SQLiteFunctions.Rank(a))
+await db.Table<ArticleSearch>()
+    .Where(a => SQLiteFTS5Functions.Match(a, "native"))
+    .OrderBy(a => SQLiteFTS5Functions.Rank(a))
     .Take(20)
-    .ToList();
+    .ToListAsync();
 ```
 
 ## Snippets and highlights
@@ -165,16 +163,16 @@ db.Table<ArticleSearch>()
 Project a column with the matching tokens wrapped in markers:
 
 ```csharp
-var hits = db.Table<ArticleSearch>()
-    .Where(a => SQLiteFunctions.Match(a, "native"))
-    .OrderBy(a => SQLiteFunctions.Rank(a))
+var hits = await db.Table<ArticleSearch>()
+    .Where(a => SQLiteFTS5Functions.Match(a, "native"))
+    .OrderBy(a => SQLiteFTS5Functions.Rank(a))
     .Select(a => new
     {
         a.Id,
-        Title = SQLiteFunctions.Highlight(a, a.Title, "<b>", "</b>"),
-        Body = SQLiteFunctions.Snippet(a, a.Body, "<b>", "</b>", "...", 32),
+        Title = SQLiteFTS5Functions.Highlight(a, a.Title, "<b>", "</b>"),
+        Body = SQLiteFTS5Functions.Snippet(a, a.Body, "<b>", "</b>", "...", 32),
     })
-    .ToList();
+    .ToListAsync();
 ```
 
 `Highlight` wraps every matching token. `Snippet` returns a short window of text around the matches, with the `ellipsis` marker on either side when the snippet is truncated.
@@ -184,19 +182,19 @@ var hits = db.Table<ArticleSearch>()
 When `ContentMode = External`, the FTS rowid is the same as the source table's primary key, so a normal LINQ join works:
 
 ```csharp
-var hits = (
+var hits = await (
     from s in db.Table<ArticleSearch>()
     join a in db.Table<Article>() on s.Id equals a.Id
-    where SQLiteFunctions.Match(s, "native aot")
-    orderby SQLiteFunctions.Rank(s)
+    where SQLiteFTS5Functions.Match(s, "native aot")
+    orderby SQLiteFTS5Functions.Rank(s)
     select new { a.Id, a.Title, a.PublishedAt })
     .Take(20)
-    .ToList();
+    .ToListAsync();
 ```
 
 ## Multiple FTS tables on the same source
 
-You can point several FTS classes at the same source. Each one is independent and has its own tokenizer config, columns, and triggers.
+You can point several FTS classes at the same source. Each one is independent and has its own tokenizer config, columns and triggers.
 
 ```csharp
 [FullTextSearch(ContentMode = FtsContentMode.External, ContentTable = typeof(Article), AutoSync = FtsAutoSync.Triggers)]

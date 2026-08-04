@@ -4,46 +4,59 @@
 
 Against EF Core 10 and sqlite-net-pcl 1.9 on the same in-process SQLite file. 100 rows per operation, .NET 10, BenchmarkDotNet. Lower is better.
 
-**Read 100 rows into a `List<Book>`:**
+**Read 100 rows into a `List<Book>`**
 
 | ORM | Mean | Allocated |
 |---|---:|---:|
-| **SQLite.Framework + SourceGenerator** | **36.5 μs** | **22.1 KB** |
-| SQLite.Framework | 37.9 μs | 22.2 KB |
-| sqlite-net-pcl | 45.4 μs | 15.4 KB |
-| EF Core 10 (`AsNoTracking`) | 76.1 μs | 47.6 KB |
+| **SQLite.Framework + SourceGenerator** | **32.8 us** | **23.3 KB** |
+| SQLite.Framework | 35.2 us | 23.4 KB |
+| sqlite-net-pcl | 43.5 us | 15.4 KB |
+| EF Core 10 (`AsNoTracking`) | 72.0 us | 47.6 KB |
 
-**Bulk insert 100 rows (single transaction):**
-
-| ORM | Mean | Allocated |
-|---|---:|---:|
-| **SQLite.Framework + SourceGenerator** | **130.9 μs** | **7.4 KB** |
-| SQLite.Framework | 143.8 μs | 16.7 KB |
-| sqlite-net-pcl (`InsertAll`) | 151.9 μs | 20.6 KB |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 2,160 μs | 918.2 KB |
-
-**Bulk update 100 rows by predicate:**
+**Bulk insert 100 rows (single transaction)**
 
 | ORM | Mean | Allocated |
 |---|---:|---:|
-| **SQLite.Framework (`ExecuteUpdate`)** | **154.6 μs** | **17.4 KB** |
-| EF Core 10 (`ExecuteUpdate`) | 187.3 μs | 19.3 KB |
-| sqlite-net-pcl (`UpdateAll`) | 476.9 μs | 198.3 KB |
+| **SQLite.Framework + SourceGenerator** | **126.6 us** | **5.9 KB** |
+| SQLite.Framework | 138.1 us | 6.7 KB |
+| sqlite-net-pcl (`InsertAll`) | 145.2 us | 20.6 KB |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 2,082 us | 915.9 KB |
 
-**Join + project (1000 Books and 50 Authors, filter `Price > 50`, sort, project to a DTO):**
+**Bulk update 100 rows by predicate**
 
 | ORM | Mean | Allocated |
 |---|---:|---:|
-| **SQLite.Framework** | **75.1 μs** | **31.2 KB** |
-| SQLite.Framework + SourceGenerator | 75.5 μs | 35.1 KB |
-| EF Core 10 | 104.0 μs | 61.8 KB |
-| sqlite-net-pcl | 414.2 μs | 155.4 KB |
+| **SQLite.Framework (`ExecuteUpdate`)** | **157.0 us** | **16.6 KB** |
+| EF Core 10 (`ExecuteUpdate`) | 166.9 us | 17.0 KB |
+| sqlite-net-pcl (`UpdateAll`) | 474.7 us | 198.3 KB |
+
+**Join + project (1000 Books and 50 Authors, filter `Price > 50`, sort, project to a DTO with a sub-query in the projection)**
+
+| ORM | Mean | Allocated |
+|---|---:|---:|
+| **SQLite.Framework** | **75.7 us** | **41.1 KB** |
+| SQLite.Framework + SourceGenerator | 76.4 us | 48.2 KB |
+| EF Core 10 | 126.2 us | 76.4 KB |
+| sqlite-net-pcl | 699.3 us | 203.9 KB |
 
 sqlite-net-pcl's `TableQuery<T>` is `IEnumerable<T>`, not `IQueryable<T>`, so the LINQ join binds to `Enumerable.Join`. The whole `Books` and `Authors` tables load into memory before the filter and join run client-side.
 
 The benchmark project lives at [`Sample/SQLite.Framework.Benchmarks`](https://github.com/destbg/SQLite.Framework/tree/main/Sample/SQLite.Framework.Benchmarks) and can be reproduced with `dotnet run --project Sample/SQLite.Framework.Benchmarks -c Release`.
 
-## Benchmark: Bulk Insert
+## On-device benchmarks (Android)
+
+The same four operations measured on a real Android device. BenchmarkDotNet does not run on Android, so this uses a simple `Stopwatch`. The numbers are rough and shown only as an example. Lower is better.
+
+| ORM | Read 100 | Insert 100 | Update 100 | Join + sub-query |
+|---|---:|---:|---:|---:|
+| **SQLite.Framework + SourceGenerator** | **118** | 933 | **905** | 245 |
+| SQLite.Framework | 140 | **928** | 918 | **240** |
+| sqlite-net-pcl | 174 | 945 | 1,440 | 1,766 |
+| EF Core 10 | 336 | 5,929 | 1,123 | 598 |
+
+The harness lives at [`Sample/SQLite.Framework.AndroidBench`](https://github.com/destbg/SQLite.Framework/tree/main/Sample/SQLite.Framework.AndroidBench). Launching it runs all four. To run one ORM use `adb shell am start -n com.sqliteframework.androidbench/.MainActivity --es orm ef` (values `framework`, `frameworkgen`, `ef`, `sqlitenet` or `all`).
+
+## Benchmark - Bulk Insert
 
 Inserting 1000 rows with a transaction takes a fraction of the time compared to inserting them one by one without one. SQLite commits each write to disk by default, so individual inserts are slow.
 
@@ -104,7 +117,7 @@ var summaries = await db.Table<Book>()
 
 **Add indexes for columns you filter or sort on**
 
-Without an index, SQLite scans the whole table for every query. Add `[Indexed]` to columns that appear in `Where`, `OrderBy`, or `Join` conditions.
+Without an index, SQLite scans the whole table for every query. Add `[Indexed]` to columns that appear in `Where`, `OrderBy` or `Join` conditions.
 
 ```csharp
 public class Book
@@ -131,7 +144,7 @@ await using SQLiteTransaction tx = await db.BeginTransactionAsync();
 await db.Table<Author>().AddRangeAsync(authors, runInTransaction: false);
 await db.Table<Book>().AddRangeAsync(books, runInTransaction: false);
 
-await transaction.CommitAsync();
+await tx.CommitAsync();
 ```
 
 **Reuse the SQLiteDatabase instance**
@@ -147,9 +160,9 @@ If a table is mostly looked up by primary key and rarely scanned in order, `[Wit
 `IQueryable<T>.ExplainQueryPlan()` runs `EXPLAIN QUERY PLAN` on the query and returns the result as a tree of `SQLiteQueryPlanNode`.
 
 ```csharp
-SQLiteQueryPlan plan = db.Table<Book>()
+SQLiteQueryPlan plan = await db.Table<Book>()
     .Where(b => b.AuthorId == 1)
-    .ExplainQueryPlan();
+    .ExplainQueryPlanAsync();
 
 Console.WriteLine(plan);
 ```
@@ -161,6 +174,6 @@ QUERY PLAN
 > SEARCH b0 USING INDEX IX_Book_AuthorId (BookAuthorId=?)
 ```
 
-`SQLiteQueryPlan.ToString()` renders the tree as ASCII text. To inspect the tree directly, walk `plan.Roots` and `node.Children`. The async path is `ExplainQueryPlanAsync`.
+`SQLiteQueryPlan.ToString()` renders the tree as ASCII text. To inspect the tree directly, walk `plan.Roots` and `node.Children`.
 
 A non-indexed predicate gives a `SCAN` instead of a `SEARCH`.
